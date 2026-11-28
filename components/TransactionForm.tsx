@@ -378,17 +378,25 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
     return Array.from(names);
   }, [debts]);
 
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, Category>();
+    for (let i = 0; i < categories.length; i++) {
+      map.set(categories[i].id, categories[i]);
+    }
+    return map;
+  }, [categories]);
+
   const filteredPreviousTransactions = useMemo(() => {
     if (!txSearchQuery.trim()) return transactions;
     const q = txSearchQuery.toLowerCase().trim();
     return transactions.filter(tx => {
-      const cat = categories.find(c => c.id === tx.categoryId);
+      const cat = categoryMap.get(tx.categoryId);
       const noteMatch = tx.note?.toLowerCase().includes(q);
       const catMatch = cat?.name?.toLowerCase().includes(q);
       const amtMatch = tx.amount.toString().includes(q);
       return noteMatch || catMatch || amtMatch;
     });
-  }, [transactions, txSearchQuery, categories]);
+  }, [transactions, txSearchQuery, categoryMap]);
 
   const handleSelectTxForEdit = (txId: string) => {
     const tx = transactions.find(t => t.id === txId);
@@ -704,7 +712,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
 
   const modalContent = (
     <div 
-      className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-md overflow-y-auto overscroll-contain no-print"
+      className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 overflow-y-auto overscroll-contain no-print"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -712,7 +720,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
       }}
     >
       <div 
-        className="w-full max-w-lg bg-[#0A0D10] border-t sm:border border-[#D9B978]/25 rounded-t-[28px] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[90vh] sm:h-auto sm:max-h-[860px] max-h-[92vh]"
+        className="w-full max-w-lg bg-[#0A0D10] border-t sm:border border-[#D9B978]/25 rounded-t-[28px] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92dvh] sm:h-auto sm:max-h-[860px] max-h-[92dvh]"
         style={{ overflowAnchor: 'none', WebkitOverflowScrolling: 'touch' }}
       >
         {/* MOBILE DRAG HANDLE */}

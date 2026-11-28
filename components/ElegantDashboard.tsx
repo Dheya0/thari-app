@@ -68,6 +68,7 @@ interface ElegantDashboardProps {
   onOpenRecurring?: () => void;
   onOpenSettings?: () => void;
   onOpenReports?: () => void;
+  walletSummaries?: Record<string, any>;
 }
 
 export const getGreeting = (lang: 'ar' | 'en' = 'ar'): { text: string; sub: string } => {
@@ -113,7 +114,8 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
   showSeparateCurrencies = false,
   onToggleSeparateCurrencies,
   onOpenSettings,
-  onOpenReports
+  onOpenReports,
+  walletSummaries
 }) => {
   const lang = language || 'ar';
   const t = getTranslation(lang);
@@ -150,10 +152,11 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
     return formatFinancialNumber(val, useCompact);
   };
 
-  // Precise Core Ledger Balances per Wallet (with debt repayments integrated)
+  // Reuse precomputed wallet balances from App.tsx when provided (eliminates duplicate ledger scan)
   const calculatedBalances = useMemo(() => {
+    if (walletSummaries) return walletSummaries;
     return calculateWalletBalances(wallets, transactions, exchangeRates, debts);
-  }, [wallets, transactions, exchangeRates, debts]);
+  }, [walletSummaries, wallets, transactions, exchangeRates, debts]);
 
   // Total balance per currency code across all wallets
   const currencyBalances = useMemo(() => {

@@ -12,12 +12,10 @@ import { encryptData, decryptData } from '../services/encryptionService';
 import { createFullBackupPayload, inspectAndDecryptBackupString, validateAndInspectBackup } from '../services/backupService';
 import { authenticateBiometrics, checkBiometricAvailable, isNativeCapacitorEnvironment, isStandalonePwaMode } from '../services/biometricService';
 import { getIcon, DEFAULT_EXCHANGE_RATES, DEFAULT_CURRENCIES, convertCurrency } from '../constants';
-import { exportAndShareExecutiveCSV } from '../utils/exportHelper';
-import { exportAndShareNativeFile, buildModernExcelWorkbook, exportAndShareXlsxFile } from '../services/reports/reportExportService';
-import { generateFinancialReportSync } from '../services/reports/reportService';
-import { ReportModal } from './reports/ReportModal';
 import { useBackNavigation } from '../utils/backNavigation';
 import { NativeHaptics } from '../services/nativeServices';
+
+const LazyReportModal = React.lazy(() => import('./reports/ReportModal').then(m => ({ default: m.ReportModal })));
 
 const COLORS = ['#D9B978', '#8EB9A7', '#759BC8', '#C98387', '#C5A25D', '#A898D0', '#D4836A', '#9EAA9F', '#BFA054', '#8C9BAE'];
 const ICONS = ['Utensils', 'Car', 'Home', 'Receipt', 'Film', 'HeartPulse', 'GraduationCap', 'Briefcase', 'Wallet', 'CreditCard', 'ShoppingBag', 'Gift', 'PiggyBank', 'Coffee', 'Zap', 'Bus', 'Plane', 'Smartphone', 'ShieldCheck'];
@@ -25,7 +23,7 @@ const ICONS = ['Utensils', 'Car', 'Home', 'Receipt', 'Film', 'HeartPulse', 'Grad
 const Modal = ({ title, children, onClose }: { title: string, children?: React.ReactNode, onClose: () => void }) => {
     const modalContent = (
         <div 
-            className="fixed inset-0 bg-[#0A0D10]/85 backdrop-blur-md z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain no-print"
+            className="fixed inset-0 bg-[#0A0D10]/88 z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain no-print"
             onClick={(e) => {
                 if (e.target === e.currentTarget) onClose();
             }}
@@ -108,7 +106,7 @@ const ConfirmDialog = ({ confirmData, onCancel, t }: { confirmData: { message: s
   
   const dialogContent = (
     <div 
-      className="fixed inset-0 bg-[#0A0D10]/85 backdrop-blur-sm z-[100002] flex items-center justify-center p-4 animate-fade"
+      className="fixed inset-0 bg-[#0A0D10]/88 z-[100002] flex items-center justify-center p-4 animate-fade"
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
@@ -208,6 +206,7 @@ interface SettingsProps {
   onShowPrivacyPolicy: () => void;
   onOpenWalkthrough?: () => void;
   onOpenTrash?: () => void;
+  onOpenReports?: () => void;
   onOpenCurrencySelector?: () => void;
   onSelectCurrency?: (currency: Currency) => void;
   trashCount?: number;
@@ -223,7 +222,7 @@ export default function Settings({
   userName = '', pin = '', currency, currencies, wallets, walletBalances = {}, categories, exchangeRates = {}, appState = {}, onUpdateSettings, 
   onAddCurrency, onRemoveCurrency, onAddWallet, onUpdateWallet, onRemoveWallet,
   onAddCategory, onUpdateCategory, onRemoveCategory,
-  onRestore, onClearData, onShowPrivacyPolicy, onOpenWalkthrough, onOpenTrash, onOpenCurrencySelector, onSelectCurrency, trashCount = 0, onPrint, onShare, onExportExcel,
+  onRestore, onClearData, onShowPrivacyPolicy, onOpenWalkthrough, onOpenTrash, onOpenReports, onOpenCurrencySelector, onSelectCurrency, trashCount = 0, onPrint, onShare, onExportExcel,
   installPrompt = null, isUpdateAvailable = false, swRegistration = null,
 }: SettingsProps) {
   const safeCurrencies = useMemo(() => {
@@ -677,6 +676,7 @@ export default function Settings({
       const dateStr = new Date().toISOString().slice(0, 10);
       const fileName = `thari_backup_${dateStr}${isEncrypted ? '_encrypted' : ''}.thari`;
       
+      const { exportAndShareNativeFile } = await import('../services/reports/reportExportService');
       await exportAndShareNativeFile(
         rawString,
         fileName,
@@ -750,6 +750,10 @@ export default function Settings({
 
   const handleExportCSV = async (type: 'summary' | 'detailed', currencyFilter: string | null) => {
     try {
+      const [{ generateFinancialReportSync }, { buildModernExcelWorkbook, exportAndShareXlsxFile }] = await Promise.all([
+        import('../services/reports/reportService'),
+        import('../services/reports/reportExportService')
+      ]);
       const model = generateFinancialReportSync({
         transactions: appState.transactions || [],
         categories: appState.categories || categories || [],
@@ -1967,8 +1971,12 @@ export default function Settings({
                     <button 
                       type="button" 
                       onClick={() => {
-                        setReportConfig({ type: 'detailed', currencyFilter: null, action: 'print' });
-                        setShowReportModal(true);
+                        if (onOpenReports) {
+                          onOpenReports();
+                        } else {
+                          setReportConfig({ type: 'detailed', currencyFilter: null, action: 'print' });
+                          setShowReportModal(true);
+                        }
                       }} 
                       className="flex items-center justify-center gap-2 p-3.5 bg-[#D9B978]/15 hover:bg-[#D9B978]/25 rounded-2xl active:scale-95 transition-all border border-[#D9B978]/40 text-[#D9B978] text-xs font-black cursor-pointer"
                     >
@@ -2194,23 +2202,27 @@ export default function Settings({
          </AccordionItem>
       </div>
 
-      <ReportModal
-        isOpen={showReportModal}
-        onClose={() => setShowReportModal(false)}
-        transactions={appState.transactions || []}
-        categories={appState.categories || safeCategories}
-        wallets={appState.wallets || safeWallets}
-        currencies={safeCurrencies}
-        currentCurrency={currency || appState.currency}
-        userName={appState.userName || userName || (localLanguage === 'en' ? 'Thari User' : 'مستخدم ثري')}
-        exchangeRates={appState.exchangeRates || exchangeRates || {}}
-        budgets={appState.budgets || []}
-        debts={appState.debts || []}
-        goals={appState.goals || []}
-        initialType={reportConfig.type}
-        initialCurrencyCode={reportConfig.currencyFilter}
-        onTriggerPrint={onPrint}
-      />
+      {showReportModal && !onOpenReports && (
+        <React.Suspense fallback={null}>
+          <LazyReportModal
+            isOpen={showReportModal}
+            onClose={() => setShowReportModal(false)}
+            transactions={appState.transactions || []}
+            categories={appState.categories || safeCategories}
+            wallets={appState.wallets || safeWallets}
+            currencies={safeCurrencies}
+            currentCurrency={currency || appState.currency}
+            userName={appState.userName || userName || (localLanguage === 'en' ? 'Thari User' : 'مستخدم ثري')}
+            exchangeRates={appState.exchangeRates || exchangeRates || {}}
+            budgets={appState.budgets || []}
+            debts={appState.debts || []}
+            goals={appState.goals || []}
+            initialType={reportConfig.type}
+            initialCurrencyCode={reportConfig.currencyFilter}
+            onTriggerPrint={onPrint}
+          />
+        </React.Suspense>
+      )}
 
       {showBackupModal && (
         <Modal title={t.secureBackupTitle} onClose={() => { setShowBackupModal(false); setBackupPassword(''); }}>

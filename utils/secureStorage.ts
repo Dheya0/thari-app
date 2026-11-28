@@ -144,14 +144,20 @@ async function getMasterDeviceKey(): Promise<string> {
   return cachedDeviceSecret;
 }
 
+function bytesToBinaryString(bytes: Uint8Array): string {
+  const CHUNK_SIZE = 0x2000; // 8KB chunks prevent call stack overflow and O(N^2) concat
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.byteLength; i += CHUNK_SIZE) {
+    const chunk = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.byteLength));
+    parts.push(String.fromCharCode.apply(null, chunk as unknown as number[]));
+  }
+  return parts.join('');
+}
+
 function utf8ToBase64(str: string): string {
   try {
     const bytes = new TextEncoder().encode(str);
-    let binary = '';
-    for (let i = 0; i < bytes.byteLength; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return btoa(binary);
+    return btoa(bytesToBinaryString(bytes));
   } catch (e) {
     return btoa(unescape(encodeURIComponent(str)));
   }
@@ -180,11 +186,7 @@ function base64ToUint8Array(value: string): Uint8Array {
 }
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
+  return btoa(bytesToBinaryString(bytes));
 }
 
 function concatBytes(chunks: Uint8Array[]): Uint8Array {

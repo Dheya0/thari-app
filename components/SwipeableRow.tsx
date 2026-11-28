@@ -1,5 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { motion, PanInfo, useMotionValue, useTransform, animate } from 'motion/react';
+import React, { useRef, useEffect, useCallback } from 'react';
 import { Edit2, Trash2 } from 'lucide-react';
 import { NativeHaptics } from '../services/nativeServices';
 
@@ -16,14 +15,27 @@ interface SwipeableRowProps {
   disabled?: boolean;
 }
 
-const SWIPE_OPEN_EVENT = 'thari:swipe-row-opened';
+const ACTION_WIDTH = 86;
+const SWIPE_THRESHOLD = 34;
 
-const SPRING_CONFIG = {
-  type: 'spring' as const,
-  stiffness: 520,
-  damping: 38,
-  mass: 0.5
-};
+// Single global active-row coordinator (replaces N window.addEventListener per row!)
+let activeRowId: string | null = null;
+let activeRowCloser: (() => void) | null = null;
+
+function registerOpenRow(id: string, closer: () => void) {
+  if (activeRowId && activeRowId !== id && activeRowCloser) {
+    activeRowCloser();
+  }
+  activeRowId = id;
+  activeRowCloser = closer;
+}
+
+function unregisterOpenRow(id: string) {
+  if (activeRowId === id) {
+    activeRowId = null;
+    activeRowCloser = null;
+  }
+}
 
 const SwipeableRowComponent: React.FC<SwipeableRowProps> = ({
   id,
@@ -36,146 +48,178 @@ const SwipeableRowComponent: React.FC<SwipeableRowProps> = ({
   className = '',
   disabled = false,
 }) => {
-  const [swipeOffset, setSwipeOffset] = useState<number>(0);
-  const swipeOffsetRef = useRef<number>(0);
   const containerRef = useRef<HTMLDivElement>(null);
-  const isDraggingRef = useRef(false);
-  const dragDistanceRef = useRef(0);
-  const dragEndTimeRef = useRef(0);
-  const animControlsRef = useRef<any>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const editLayerRef = useRef<HTMLDivElement>(null);
+  const deleteLayerRef = useRef<HTMLDivElement>(null);
 
-  // High performance motion value for smooth 60-120fps physics animations
-  const x = useMotionValue(0);
+  const offsetRef = useRef(0);
+  const startXRef = useRef(0);
+  const startYRef = useRef(0);
+  const startOffsetRef = useRef(0);
+  const startTimeRef = useRef(0);
+  const pointerIdRef = useRef<number | null>(null);
+  const gestureLockRef = useRef<'none' | 'horizontal' | 'vertical'>('none');
+  const didSwipeRef = useRef(false);
+  const lastDragEndRef = useRef(0);
 
-  const snapToOffset = React.useCallback((nextOffset: number) => {
-    swipeOffsetRef.current = nextOffset;
-    setSwipeOffset(nextOffset);
-    if (animControlsRef.current) {
-      animControlsRef.current.stop();
+  const applyTransform = useCallback((x: number, withTransition: boolean) => {
+    const card = cardRef.current;
+    if (!card) return;
+    card.style.transition = withTransition
+      ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)'
+      : 'none';
+    card.style.transform = x === 0 ? 'translate3d(0px, 0px, 0px)' : `translate3d(${x}px, 0px, 0px)`;
+
+    if (editLayerRef.current) {
+      const ratio = x < 0 ? Math.min(1, Math.abs(x) / ACTION_WIDTH) : 0;
+      editLayerRef.current.style.opacity = String(ratio);
+      editLayerRef.current.style.pointerEvents = x <= -40 ? 'auto' : 'none';
     }
-    animControlsRef.current = animate(x, nextOffset, SPRING_CONFIG);
-  }, [x]);
-
-  // Real-time physics reactive transformations for Edit button (swiping left: x < 0)
-  const editScale = useTransform(x, [0, -25, -88, -120], [0.55, 0.85, 1, 1.15]);
-  const editOpacity = useTransform(x, [0, -12, -60], [0, 0.45, 1]);
-  const editRotate = useTransform(x, [0, -88], [20, 0]);
-  const editBgOpacity = useTransform(x, [0, -88], [0, 1]);
-
-  // Real-time physics reactive transformations for Delete button (swiping right: x > 0)
-  const deleteScale = useTransform(x, [0, 25, 88, 120], [0.55, 0.85, 1, 1.15]);
-  const deleteOpacity = useTransform(x, [0, 12, 60], [0, 0.45, 1]);
-  const deleteRotate = useTransform(x, [0, 88], [-20, 0]);
-  const deleteBgOpacity = useTransform(x, [0, 88], [0, 1]);
-
-  // If component re-mounts or ID changes (e.g. recycled during virtualization), reset swipe
-  useEffect(() => {
-    if (animControlsRef.current) {
-      animControlsRef.current.stop();
+    if (deleteLayerRef.current) {
+      const ratio = x > 0 ? Math.min(1, x / ACTION_WIDTH) : 0;
+      deleteLayerRef.current.style.opacity = String(ratio);
+      deleteLayerRef.current.style.pointerEvents = x >= 40 ? 'auto' : 'none';
     }
-    swipeOffsetRef.current = 0;
-    setSwipeOffset(0);
-    x.set(0);
-  }, [id, x]);
+  }, []);
 
-  // Coordinate so only one swipe row is open across the entire app
+  const snapTo = useCallback((nextOffset: number) => {
+    offsetRef.current = nextOffset;
+    applyTransform(nextOffset, true);
+    if (nextOffset !== 0) {
+      registerOpenRow(id, () => {
+        offsetRef.current = 0;
+        applyTransform(0, true);
+        unregisterOpenRow(id);
+      });
+    } else {
+      unregisterOpenRow(id);
+    }
+  }, [id, applyTransform]);
+
+  // Reset if row ID is recycled or unmounted
   useEffect(() => {
-    const handleOtherRowOpen = (e: Event) => {
-      const customEvent = e as CustomEvent<{ id: string }>;
-      if (customEvent.detail?.id !== id && swipeOffsetRef.current !== 0) {
-        snapToOffset(0);
-      }
-    };
-    window.addEventListener(SWIPE_OPEN_EVENT, handleOtherRowOpen);
+    offsetRef.current = 0;
+    applyTransform(0, false);
     return () => {
-      window.removeEventListener(SWIPE_OPEN_EVENT, handleOtherRowOpen);
+      unregisterOpenRow(id);
     };
-  }, [id, snapToOffset]);
+  }, [id, applyTransform]);
 
-  // Auto-close when tapping anywhere outside the active row
-  useEffect(() => {
-    if (swipeOffset === 0) return;
-    const handleGlobalPointer = (e: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        snapToOffset(0);
-      }
-    };
-    window.addEventListener('pointerdown', handleGlobalPointer, { passive: true });
-    return () => {
-      window.removeEventListener('pointerdown', handleGlobalPointer);
-    };
-  }, [swipeOffset, snapToOffset]);
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    // Ignore non-primary mouse buttons
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-  const handleDragStart = () => {
-    if (animControlsRef.current) {
-      animControlsRef.current.stop();
+    // Close any other open row immediately on touch
+    if (activeRowId && activeRowId !== id && activeRowCloser) {
+      activeRowCloser();
     }
-    isDraggingRef.current = true;
-    dragDistanceRef.current = 0;
+
+    pointerIdRef.current = e.pointerId;
+    startXRef.current = e.clientX;
+    startYRef.current = e.clientY;
+    startOffsetRef.current = offsetRef.current;
+    startTimeRef.current = performance.now();
+    gestureLockRef.current = 'none';
+    didSwipeRef.current = false;
   };
 
-  const handleDrag = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    dragDistanceRef.current = Math.abs(info.offset.x);
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled || pointerIdRef.current !== e.pointerId) return;
+
+    const dx = e.clientX - startXRef.current;
+    const dy = e.clientY - startYRef.current;
+
+    if (gestureLockRef.current === 'vertical') return;
+
+    if (gestureLockRef.current === 'none') {
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+      if (absX < 7 && absY < 7) return;
+
+      // Favor vertical scrolling unless horizontal intent is unmistakable
+      if (absY > absX * 0.85) {
+        gestureLockRef.current = 'vertical';
+        return;
+      }
+
+      gestureLockRef.current = 'horizontal';
+      didSwipeRef.current = true;
+      try {
+        cardRef.current?.setPointerCapture(e.pointerId);
+      } catch {}
+    }
+
+    let nextX = startOffsetRef.current + dx;
+    const minX = onEdit ? -ACTION_WIDTH - 14 : 0;
+    const maxX = onDelete ? ACTION_WIDTH + 14 : 0;
+
+    // Gentle elastic resistance at bounds
+    if (nextX < -ACTION_WIDTH) {
+      nextX = -ACTION_WIDTH + (nextX + ACTION_WIDTH) * 0.25;
+    } else if (nextX > ACTION_WIDTH) {
+      nextX = ACTION_WIDTH + (nextX - ACTION_WIDTH) * 0.25;
+    }
+    nextX = Math.max(minX, Math.min(maxX, nextX));
+
+    offsetRef.current = nextX;
+    applyTransform(nextX, false);
   };
 
-  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    dragEndTimeRef.current = Date.now();
-    setTimeout(() => {
-      isDraggingRef.current = false;
-    }, 220);
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
+    pointerIdRef.current = null;
 
-    const currentX = x.get();
-    const velocity = info.velocity.x;
-    const prevOffset = swipeOffsetRef.current;
+    if (gestureLockRef.current !== 'horizontal') {
+      gestureLockRef.current = 'none';
+      return;
+    }
 
-    let targetOffset = 0;
+    try {
+      cardRef.current?.releasePointerCapture(e.pointerId);
+    } catch {}
 
-    if (prevOffset !== 0) {
-      // If currently open on Edit (offset < 0) and dragged rightwards, snap closed
-      if (prevOffset < 0 && (currentX > -35 || velocity > 140)) {
-        targetOffset = 0;
-      }
-      // If currently open on Delete (offset > 0) and dragged leftwards, snap closed
-      else if (prevOffset > 0 && (currentX < 35 || velocity < -140)) {
-        targetOffset = 0;
-      }
-      // Maintain open if within threshold
-      else {
-        targetOffset = prevOffset;
+    gestureLockRef.current = 'none';
+    lastDragEndRef.current = performance.now();
+
+    const currentX = offsetRef.current;
+    const elapsed = Math.max(16, performance.now() - startTimeRef.current);
+    const velocity = ((e.clientX - startXRef.current) / elapsed) * 1000;
+    const prev = startOffsetRef.current;
+
+    let target = 0;
+    if (prev !== 0) {
+      if (prev < 0 && (currentX > -35 || velocity > 220)) {
+        target = 0;
+      } else if (prev > 0 && (currentX < 35 || velocity < -220)) {
+        target = 0;
+      } else {
+        target = prev;
       }
     } else {
-      // Determine snap state from closed initial position
-      // Swipe left (reveals Edit on the right) with magnetic threshold & velocity check
-      if (currentX < -32 || velocity < -190) {
-        targetOffset = -88;
-      } 
-      // Swipe right (reveals Delete on the left) with magnetic threshold & velocity check
-      else if (currentX > 32 || velocity > 190) {
-        targetOffset = 88;
-      } 
-      else {
-        targetOffset = 0;
+      if (onEdit && (currentX < -SWIPE_THRESHOLD || velocity < -260)) {
+        target = -ACTION_WIDTH;
+      } else if (onDelete && (currentX > SWIPE_THRESHOLD || velocity > 260)) {
+        target = ACTION_WIDTH;
+      } else {
+        target = 0;
       }
     }
 
-    snapToOffset(targetOffset);
-
-    if (targetOffset !== 0) {
-      window.dispatchEvent(new CustomEvent(SWIPE_OPEN_EVENT, { detail: { id } }));
+    snapTo(target);
+    if (target !== 0 && target !== prev) {
       NativeHaptics.impact('LIGHT').catch(() => {});
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate([12]); } catch {}
-      }
     }
   };
 
   const handleRowClick = () => {
-    if (Date.now() - dragEndTimeRef.current < 220 || dragDistanceRef.current > 10) {
+    if (didSwipeRef.current || performance.now() - lastDragEndRef.current < 220) {
+      didSwipeRef.current = false;
       return;
     }
-
-    if (swipeOffsetRef.current !== 0) {
-      snapToOffset(0);
+    if (offsetRef.current !== 0) {
+      snapTo(0);
     } else if (onClick) {
       onClick();
     }
@@ -183,99 +227,84 @@ const SwipeableRowComponent: React.FC<SwipeableRowProps> = ({
 
   const handleEditClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    snapToOffset(0);
+    snapTo(0);
     NativeHaptics.selection().catch(() => {});
-    if (onEdit) onEdit();
+    onEdit?.();
   };
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    snapToOffset(0);
+    snapTo(0);
     NativeHaptics.notification('WARNING').catch(() => {});
-    if (onDelete) onDelete();
+    onDelete?.();
   };
 
   return (
-    <div 
+    <div
       ref={containerRef}
-      id={`swipe-container-${id}`} 
-      className={`relative overflow-hidden select-none rounded-2xl sm:rounded-3xl bg-[#0A0D10] h-full ${className}`}
+      id={`swipe-container-${id}`}
+      className={`relative overflow-hidden select-none rounded-2xl sm:rounded-3xl bg-[#0A0D10] ${className}`}
       style={{ touchAction: 'pan-y', contain: 'layout paint' }}
     >
       {/* Right Action Layer (Edit) - Revealed when swiping left */}
-      <motion.div 
-        className="absolute inset-y-0 right-0 w-[88px] flex items-center justify-center z-0 bg-gradient-to-l from-amber-500/25 via-[#1E1B15] to-[#0A0D10] border-s border-amber-500/35 rounded-e-2xl sm:rounded-e-3xl overflow-hidden select-none"
-        style={{ opacity: editBgOpacity }}
-        aria-hidden={swipeOffset >= 0}
-      >
-        {onEdit && (
+      {onEdit && (
+        <div
+          ref={editLayerRef}
+          className="absolute inset-y-0 right-0 w-[86px] flex items-center justify-center z-0 bg-gradient-to-l from-amber-500/25 via-[#1E1B15] to-[#0A0D10] border-s border-amber-500/35 rounded-e-2xl sm:rounded-e-3xl select-none"
+          style={{ opacity: 0, pointerEvents: 'none' }}
+        >
           <button
             type="button"
             onClick={handleEditClick}
-            className="flex flex-col items-center justify-center gap-1.5 w-full h-full text-amber-300 hover:bg-amber-500/15 active:scale-90 transition-transform cursor-pointer select-none group"
+            className="flex flex-col items-center justify-center gap-1.5 w-full h-full text-amber-300 active:scale-90 transition-transform cursor-pointer"
             title={editLabel}
           >
-            <motion.div 
-              style={{ scale: editScale, opacity: editOpacity, rotate: editRotate }}
-              className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#F5DEAA] via-[#D9B978] to-[#997328] text-[#0A0D10] flex items-center justify-center shadow-lg shadow-amber-500/40 border border-amber-200/60 transition-transform group-hover:scale-110"
-            >
-              <Edit2 size={18} strokeWidth={2.5} />
-            </motion.div>
-            <motion.span 
-              style={{ opacity: editOpacity }}
-              className="text-[11px] font-black tracking-tight text-amber-300 drop-shadow-xs"
-            >
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#F5DEAA] via-[#D9B978] to-[#997328] text-[#0A0D10] flex items-center justify-center shadow-md border border-amber-200/50">
+              <Edit2 size={17} strokeWidth={2.5} />
+            </div>
+            <span className="text-[11px] font-black tracking-tight text-amber-300">
               {editLabel}
-            </motion.span>
+            </span>
           </button>
-        )}
-      </motion.div>
+        </div>
+      )}
 
       {/* Left Action Layer (Delete) - Revealed when swiping right */}
-      <motion.div 
-        className="absolute inset-y-0 left-0 w-[88px] flex items-center justify-center z-0 bg-gradient-to-r from-rose-600/30 via-[#2A1217] to-[#0A0D10] border-e border-rose-500/35 rounded-s-2xl sm:rounded-s-3xl overflow-hidden select-none"
-        style={{ opacity: deleteBgOpacity }}
-        aria-hidden={swipeOffset <= 0}
-      >
-        {onDelete && (
+      {onDelete && (
+        <div
+          ref={deleteLayerRef}
+          className="absolute inset-y-0 left-0 w-[86px] flex items-center justify-center z-0 bg-gradient-to-r from-rose-600/30 via-[#2A1217] to-[#0A0D10] border-e border-rose-500/35 rounded-s-2xl sm:rounded-s-3xl select-none"
+          style={{ opacity: 0, pointerEvents: 'none' }}
+        >
           <button
             type="button"
             onClick={handleDeleteClick}
-            className="flex flex-col items-center justify-center gap-1.5 w-full h-full text-rose-400 hover:bg-rose-500/15 active:scale-90 transition-transform cursor-pointer select-none group"
+            className="flex flex-col items-center justify-center gap-1.5 w-full h-full text-rose-400 active:scale-90 transition-transform cursor-pointer"
             title={deleteLabel}
           >
-            <motion.div 
-              style={{ scale: deleteScale, opacity: deleteOpacity, rotate: deleteRotate }}
-              className="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-500 via-rose-600 to-red-700 text-white flex items-center justify-center shadow-lg shadow-rose-600/45 border border-rose-300/40 transition-transform group-hover:scale-110"
-            >
-              <Trash2 size={18} strokeWidth={2.5} />
-            </motion.div>
-            <motion.span 
-              style={{ opacity: deleteOpacity }}
-              className="text-[11px] font-black tracking-tight text-rose-300 drop-shadow-xs"
-            >
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-rose-500 via-rose-600 to-red-700 text-white flex items-center justify-center shadow-md border border-rose-300/40">
+              <Trash2 size={17} strokeWidth={2.5} />
+            </div>
+            <span className="text-[11px] font-black tracking-tight text-rose-300">
               {deleteLabel}
-            </motion.span>
+            </span>
           </button>
-        )}
-      </motion.div>
+        </div>
+      )}
 
-      {/* Foreground Draggable Card */}
-      <motion.div
-        drag={disabled ? false : 'x'}
-        dragDirectionLock={true}
-        dragConstraints={{ left: -88, right: 88 }}
-        dragElastic={0.18}
-        dragMomentum={false}
-        onDragStart={handleDragStart}
-        onDrag={handleDrag}
-        onDragEnd={handleDragEnd}
-        style={{ x, touchAction: 'pan-y' }}
+      {/* Foreground Hardware-Accelerated Draggable Card */}
+      <div
+        ref={cardRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
         onClick={handleRowClick}
-        className="relative z-10 w-full cursor-grab active:cursor-grabbing will-change-transform bg-[#11161C] rounded-2xl sm:rounded-3xl shadow-xs"
+        style={{ touchAction: 'pan-y', willChange: 'transform' }}
+        className="relative z-10 w-full cursor-pointer bg-[#11161C] rounded-2xl sm:rounded-3xl"
       >
         {children}
-      </motion.div>
+      </div>
     </div>
   );
 };

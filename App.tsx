@@ -1,50 +1,45 @@
-
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, LayoutDashboard, History, Settings as SettingsIcon, Briefcase, HandCoins, Repeat, Coins, Sparkles, Scale, Wallet as WalletIcon, Check, Wifi, WifiOff, ChevronDown, ChevronRight, RefreshCw, X, BarChart3, Globe, TrendingUp, BookOpen, Bell, PieChart, FileDown } from 'lucide-react';
+import { Plus, LayoutDashboard, History, Settings as SettingsIcon, HandCoins, Sparkles, Wallet as WalletIcon, WifiOff, ChevronDown, RefreshCw, X, BarChart3, Globe, TrendingUp, Bell, FileDown } from 'lucide-react';
 import { AppState, Wallet, Transaction, Category, Debt, DebtPayment, Account, RecurringRule, FinancialEventType, TransactionType, Subscription, ZakatPaymentRecord } from './types';
 import { INITIAL_CATEGORIES, DEFAULT_CURRENCIES, DEFAULT_EXCHANGE_RATES, convertCurrency } from './constants';
-import { buildExecutiveCSVContentAsync, exportAndShareExecutiveCSV } from './utils/exportHelper';
 import { formatLocalDateOnly } from './utils/formatters';
 import { safeAdd, safeSub } from './utils/mathPrecision';
-import { saveSecureState, saveSecureStateSync, loadSecureStateAsync, queueSecureStateSave, flushSecureStateSave, deobfuscateData } from './utils/secureStorage';
+import { saveSecureStateSync, loadSecureStateAsync, queueSecureStateSave, flushSecureStateSave, deobfuscateData } from './utils/secureStorage';
 import { calculateConsolidatedPosition } from './services/balanceEngine';
 import { processDueRecurringRules } from './services/recurringService';
 import { isNativeCapacitorEnvironment } from './services/biometricService';
 import { WidgetService } from './services/widgetService';
 import { getTranslation, getLocalizedCurrency } from './utils/translations';
 import { NativeKeyboard, NativeHaptics } from './services/nativeServices';
-import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { Filesystem } from '@capacitor/filesystem';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { migrateStateReceipts, deleteReceiptFile } from './services/receiptStorage';
 import { appLifecycleService } from './services/appLifecycleService';
 import { backNavigationManager, useBackNavigation } from './utils/backNavigation';
-import BalanceCard from './components/BalanceCard';
+import { computeSmartAlerts } from './utils/smartAlerts';
 import ElegantDashboard from './components/ElegantDashboard';
 import TransactionList from './components/TransactionList';
-import Analytics from './components/Analytics';
-import DebtManager from './components/DebtManager';
-import SubscriptionManager from './components/SubscriptionManager';
-import BudgetManager from './components/BudgetManager';
-import GoalTracker from './components/GoalTracker';
-import Settings from './components/Settings';
-import ZakatCalculator from './components/ZakatCalculator';
 import Logo from './components/Logo';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { GlobalToast, ToastData } from './components/GlobalToast';
-import TransactionForm from './components/TransactionForm';
-import { ConfirmDeleteModal } from './components/ConfirmDeleteModal';
-import WelcomeScreen from './components/WelcomeScreen';
-import OnboardingGuideModal from './components/OnboardingGuideModal';
-import LockScreen from './components/LockScreen';
-import { CashflowForecast } from './components/CashflowForecast';
-import { OfficialReportsTab } from './components/OfficialReportsTab';
-import { FinancialSuiteTab } from './components/FinancialSuiteTab';
-import { SmartAlertsDrawer, computeSmartAlerts } from './components/SmartAlertsDrawer';
+
+// Lazy-loaded secondary screens & modals for instant mobile boot
+const Analytics = React.lazy(() => import('./components/Analytics'));
+const DebtManager = React.lazy(() => import('./components/DebtManager'));
+const SubscriptionManager = React.lazy(() => import('./components/SubscriptionManager'));
+const BudgetManager = React.lazy(() => import('./components/BudgetManager'));
+const GoalTracker = React.lazy(() => import('./components/GoalTracker'));
+const Settings = React.lazy(() => import('./components/Settings'));
+const ZakatCalculator = React.lazy(() => import('./components/ZakatCalculator'));
+const CashflowForecast = React.lazy(() => import('./components/CashflowForecast').then(m => ({ default: m.CashflowForecast })));
+const TransactionForm = React.lazy(() => import('./components/TransactionForm'));
+const ConfirmDeleteModal = React.lazy(() => import('./components/ConfirmDeleteModal').then(m => ({ default: m.ConfirmDeleteModal })));
+const WelcomeScreen = React.lazy(() => import('./components/WelcomeScreen'));
+const OnboardingGuideModal = React.lazy(() => import('./components/OnboardingGuideModal'));
+const LockScreen = React.lazy(() => import('./components/LockScreen'));
+const SmartAlertsDrawer = React.lazy(() => import('./components/SmartAlertsDrawer').then(m => ({ default: m.SmartAlertsDrawer })));
 const AboutAndPrivacy = React.lazy(() => import('./components/AboutAndPrivacy').then(m => ({ default: m.AboutAndPrivacy })));
-const FinancialReport = React.lazy(() => import('./components/FinancialReport'));
 const ReportModal = React.lazy(() => import('./components/reports/ReportModal').then(m => ({ default: m.ReportModal })));
 const TrashModal = React.lazy(() => import('./components/TrashModal').then(m => ({ default: m.TrashModal })));
 const RecurringManagerModal = React.lazy(() => import('./components/RecurringManagerModal').then(m => ({ default: m.RecurringManagerModal })));
@@ -52,9 +47,6 @@ const ToolsHubModal = React.lazy(() => import('./components/ToolsHubModal').then
 const CurrencySelectorModal = React.lazy(() => import('./components/CurrencySelectorModal'));
 const CurrencyOnboardingModal = React.lazy(() => import('./components/CurrencyOnboardingModal').then(m => ({ default: m.CurrencyOnboardingModal })));
 const WalletSelectorModal = React.lazy(() => import('./components/WalletSelectorModal'));
-const SmartAlerts = React.lazy(() => import('./components/SmartAlerts'));
-const ExecutiveInsights = React.lazy(() => import('./components/ExecutiveInsights'));
-const CashflowSankey = React.lazy(() => import('./components/CashflowSankey'));
 
 const STORAGE_KEY = 'thari_app_v4';
 
@@ -357,41 +349,6 @@ const App: React.FC = () => {
   const [transactionToDelete, setTransactionToDelete] = useState<Transaction | null>(null);
   const lastDeletedTransactionRef = useRef<Transaction | null>(null);
   const [showPrivacyPolicy, setShowPrivacyPolicy] = useState(false);
-
-  useEffect(() => {
-    // Configure Native Keyboard defaults with native resize mode so OS shrinks view above keyboard
-    if (NativeKeyboard.isAvailable()) {
-      NativeKeyboard.setStyle('DARK').catch(() => {});
-      NativeKeyboard.setResizeMode('native').catch(() => {});
-      NativeKeyboard.setAccessoryBarVisible(false).catch(() => {});
-    }
-
-    const updateViewport = () => {
-      const vh = window.innerHeight;
-      if (vh && vh > 150) {
-        document.documentElement.style.setProperty('--vh', `${vh}px`);
-        if (window.visualViewport) {
-          const keyboardHeight = Math.max(0, window.innerHeight - window.visualViewport.height);
-          document.documentElement.style.setProperty('--keyboard-inset', `${keyboardHeight}px`);
-          document.documentElement.style.setProperty('--keyboard-active', keyboardHeight > 120 ? '1' : '0');
-        }
-      }
-    };
-
-    updateViewport();
-    window.addEventListener('resize', updateViewport);
-    window.visualViewport?.addEventListener('resize', updateViewport);
-
-    return () => {
-      window.removeEventListener('resize', updateViewport);
-      window.visualViewport?.removeEventListener('resize', updateViewport);
-    };
-  }, []);
-  const [printType, setPrintType] = useState<'summary' | 'detailed'>('summary');
-  const [printWalletFilter, setPrintWalletFilter] = useState<string | null>(null);
-  const [printCurrencyFilter, setPrintCurrencyFilter] = useState<string | null>(null);
-  const [printStartDate, setPrintStartDate] = useState<string | null>(null);
-  const [printEndDate, setPrintEndDate] = useState<string | null>(null);
   const [showWalkthroughModal, setShowWalkthroughModal] = useState<boolean>(false);
   const [showReportModal, setShowReportModal] = useState<boolean>(false);
   const [showTrashModal, setShowTrashModal] = useState<boolean>(false);
@@ -535,73 +492,117 @@ const App: React.FC = () => {
     };
   }, []);
 
-  // Android Hardware Back Button & Keyboard Hierarchy Handler
+  // Unified Viewport, Safe Keyboard & Native Keyboard Controller (single rAF-throttled listener)
   const isKeyboardOpenRef = useRef(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   useEffect(() => {
     let showSub: any = null;
     let hideSub: any = null;
+    let rafId = 0;
+    let focusOutTimer = 0;
+    let lastVh = -1;
+    let lastKb = -1;
+
     if (NativeKeyboard.isAvailable()) {
-      NativeKeyboard.addListener('keyboardWillShow', (info) => { 
-        isKeyboardOpenRef.current = true; 
+      NativeKeyboard.setStyle('DARK').catch(() => {});
+      NativeKeyboard.setResizeMode('body').catch(() => {});
+      NativeKeyboard.setAccessoryBarVisible(false).catch(() => {});
+
+      NativeKeyboard.addListener('keyboardWillShow', (info) => {
+        isKeyboardOpenRef.current = true;
         setIsKeyboardVisible(true);
         const kh = info?.keyboardHeight || 280;
         document.documentElement.style.setProperty('--keyboard-inset', `${kh}px`);
         document.documentElement.style.setProperty('--keyboard-active', '1');
       }).then(s => { showSub = s; }).catch(() => {});
-      NativeKeyboard.addListener('keyboardWillHide', () => { 
-        isKeyboardOpenRef.current = false; 
+
+      NativeKeyboard.addListener('keyboardWillHide', () => {
+        isKeyboardOpenRef.current = false;
         setIsKeyboardVisible(false);
         document.documentElement.style.setProperty('--keyboard-inset', '0px');
         document.documentElement.style.setProperty('--keyboard-active', '0');
       }).then(s => { hideSub = s; }).catch(() => {});
     }
 
-    const handleViewport = () => {
-      if (typeof window !== 'undefined' && window.visualViewport) {
-        const diff = window.innerHeight - window.visualViewport.height;
+    const applyViewportMetrics = () => {
+      rafId = 0;
+      const vh = window.innerHeight;
+      if (vh > 150 && vh !== lastVh) {
+        lastVh = vh;
+        document.documentElement.style.setProperty('--vh', `${vh}px`);
+      }
+      if (window.visualViewport) {
+        const diff = Math.max(0, Math.round(window.innerHeight - window.visualViewport.height));
         const active = diff > 130;
-        setIsKeyboardVisible(active);
-        isKeyboardOpenRef.current = active;
-        document.documentElement.style.setProperty('--keyboard-inset', `${Math.max(0, diff)}px`);
-        document.documentElement.style.setProperty('--keyboard-active', active ? '1' : '0');
+        if (diff !== lastKb) {
+          lastKb = diff;
+          document.documentElement.style.setProperty('--keyboard-inset', `${diff}px`);
+          document.documentElement.style.setProperty('--keyboard-active', active ? '1' : '0');
+        }
+        if (isKeyboardOpenRef.current !== active) {
+          isKeyboardOpenRef.current = active;
+          setIsKeyboardVisible(active);
+        }
       }
     };
 
-    if (typeof window !== 'undefined' && window.visualViewport) {
-      window.visualViewport.addEventListener('resize', handleViewport);
-    }
+    const scheduleViewportUpdate = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(applyViewportMetrics);
+      }
+    };
+
+    applyViewportMetrics();
+    window.addEventListener('resize', scheduleViewportUpdate, { passive: true });
+    window.visualViewport?.addEventListener('resize', scheduleViewportUpdate, { passive: true });
+
+    // Only apply focusin/focusout keyboard fallback on touch/coarse-pointer devices
+    const isTouchDevice = typeof window !== 'undefined' && (
+      isNativeCapacitorEnvironment() ||
+      window.matchMedia?.('(pointer: coarse)').matches
+    );
 
     const handleFocusIn = (e: FocusEvent) => {
+      if (!isTouchDevice) return;
       const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-        setIsKeyboardVisible(true);
-        isKeyboardOpenRef.current = true;
+        window.clearTimeout(focusOutTimer);
+        if (!isKeyboardOpenRef.current) {
+          isKeyboardOpenRef.current = true;
+          setIsKeyboardVisible(true);
+        }
       }
     };
 
     const handleFocusOut = () => {
-      setTimeout(() => {
+      if (!isTouchDevice) return;
+      window.clearTimeout(focusOutTimer);
+      focusOutTimer = window.setTimeout(() => {
         const activeTag = document.activeElement?.tagName?.toLowerCase();
         if (activeTag !== 'input' && activeTag !== 'textarea' && activeTag !== 'select') {
-          setIsKeyboardVisible(false);
           isKeyboardOpenRef.current = false;
+          setIsKeyboardVisible(false);
         }
-      }, 150);
+      }, 140);
     };
 
-    window.addEventListener('focusin', handleFocusIn);
-    window.addEventListener('focusout', handleFocusOut);
+    if (isTouchDevice) {
+      window.addEventListener('focusin', handleFocusIn, { passive: true });
+      window.addEventListener('focusout', handleFocusOut, { passive: true });
+    }
 
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.clearTimeout(focusOutTimer);
       if (showSub?.remove) showSub.remove();
       if (hideSub?.remove) hideSub.remove();
-      if (typeof window !== 'undefined' && window.visualViewport) {
-        window.visualViewport.removeEventListener('resize', handleViewport);
+      window.removeEventListener('resize', scheduleViewportUpdate);
+      window.visualViewport?.removeEventListener('resize', scheduleViewportUpdate);
+      if (isTouchDevice) {
+        window.removeEventListener('focusin', handleFocusIn);
+        window.removeEventListener('focusout', handleFocusOut);
       }
-      window.removeEventListener('focusin', handleFocusIn);
-      window.removeEventListener('focusout', handleFocusOut);
     };
   }, []);
 
@@ -691,6 +692,7 @@ const App: React.FC = () => {
   }, tabHistory.length > 1 || activeTab !== 'dashboard', 2);
 
   useEffect(() => {
+    let cancelled = false;
     let backButtonListener: any = null;
     if (isNativeCapacitorEnvironment()) {
       CapApp.addListener('backButton', () => {
@@ -714,14 +716,21 @@ const App: React.FC = () => {
 
         // 3. If at root Dashboard with no history & no overlay -> allow app exit
         CapApp.exitApp();
-      }).then(l => { backButtonListener = l; });
+      }).then(l => {
+        if (cancelled) {
+          l?.remove?.();
+        } else {
+          backButtonListener = l;
+        }
+      }).catch(() => {});
     }
     return () => {
+      cancelled = true;
       if (backButtonListener && backButtonListener.remove) {
         backButtonListener.remove();
       }
     };
-  }, [activeTab]);
+  }, []);
 
   const stateRef = useRef(state);
   useEffect(() => {
@@ -729,8 +738,14 @@ const App: React.FC = () => {
   }, [state]);
 
   // Single Save Pipeline with 400ms debounce, generation counter, and coalescing
+  // Skip redundant immediate write on the initial hydration tick before any user mutation.
+  const hasSkippedInitialSaveRef = useRef(false);
   useEffect(() => {
     if (!isHydrated) return;
+    if (!hasSkippedInitialSaveRef.current) {
+      hasSkippedInitialSaveRef.current = true;
+      return;
+    }
     queueSecureStateSave(STORAGE_KEY, state);
   }, [state, isHydrated]);
 
@@ -822,52 +837,71 @@ const App: React.FC = () => {
     };
   }, []);
 
-  // Automated Periodic / On-Open Snapshot Backup Runner
+  // Deferred Automated Periodic / On-Open Snapshot Backup Runner (never blocks initial launch)
   useEffect(() => {
-    try {
-      const freq = state.autoBackupFrequency || 'daily';
-      if (freq === 'disabled') return;
+    if (!isHydrated) return;
+    const freq = state.autoBackupFrequency || 'daily';
+    if (freq === 'disabled') return;
 
-      const now = Date.now();
-      const lastBackupIso = state.lastAutoBackupTime;
-      const lastTime = lastBackupIso ? new Date(lastBackupIso).getTime() : 0;
-      const elapsedMs = now - lastTime;
+    const now = Date.now();
+    const lastBackupIso = state.lastAutoBackupTime;
+    const lastTime = lastBackupIso ? new Date(lastBackupIso).getTime() : 0;
+    const elapsedMs = now - lastTime;
 
-      let shouldBackup = false;
-      if (freq === 'on_open') {
-        shouldBackup = true;
-      } else if (freq === 'daily') {
-        shouldBackup = elapsedMs > 86400000; // 24 hours
-      } else if (freq === 'weekly') {
-        shouldBackup = elapsedMs > 7 * 86400000; // 7 days
-      }
+    let shouldBackup = false;
+    if (freq === 'on_open') {
+      shouldBackup = elapsedMs > 60000;
+    } else if (freq === 'daily') {
+      shouldBackup = elapsedMs > 86400000; // 24 hours
+    } else if (freq === 'weekly') {
+      shouldBackup = elapsedMs > 7 * 86400000; // 7 days
+    }
 
-      if (shouldBackup) {
+    if (!shouldBackup) return;
+
+    const runBackup = () => {
+      try {
+        const current = stateRef.current;
+        const serialized = JSON.stringify(current);
+        // Protect localStorage quota on large accounts
+        if (serialized.length > 450_000) return;
+
         const timestampIso = new Date().toISOString();
         const snapshotItem = {
           id: `auto_${Date.now()}`,
           timestamp: timestampIso,
           dateFormatted: new Date().toLocaleDateString('ar-SA') + ' ' + new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' }),
-          transactionsCount: state.transactions.length,
-          walletsCount: state.wallets.length,
-          debtsCount: state.debts.length,
-          data: JSON.stringify(state)
+          transactionsCount: current.transactions.length,
+          walletsCount: current.wallets.length,
+          debtsCount: current.debts.length,
+          data: serialized
         };
 
         const savedHistory = localStorage.getItem('thari_auto_backup_history');
         let history = savedHistory ? JSON.parse(savedHistory) : [];
-        history = [snapshotItem, ...history.filter((h: any) => h.id !== snapshotItem.id)].slice(0, 5);
+        history = [snapshotItem, ...history.filter((h: any) => h.id !== snapshotItem.id)].slice(0, 3);
         localStorage.setItem('thari_auto_backup_history', JSON.stringify(history));
 
         setState(prev => ({
           ...prev,
           lastAutoBackupTime: timestampIso
         }));
+      } catch (e) {
+        console.warn("Auto backup runner error:", e);
       }
-    } catch (e) {
-      console.warn("Auto backup runner error:", e);
-    }
-  }, [state.autoBackupFrequency]);
+    };
+
+    const timerId = window.setTimeout(() => {
+      const ric = (window as any).requestIdleCallback;
+      if (typeof ric === 'function') {
+        ric(runBackup, { timeout: 2000 });
+      } else {
+        runBackup();
+      }
+    }, 3000);
+
+    return () => window.clearTimeout(timerId);
+  }, [isHydrated, state.autoBackupFrequency]);
 
   // --- Smart In-App User Inactivity Auto-Lock Watchdog ---
   useEffect(() => {
@@ -1006,17 +1040,20 @@ const App: React.FC = () => {
     totals.walletSummaries
   ]);
 
-  // Synchronize with native home screen widgets (iOS WidgetKit / Android AppWidget)
+  // Synchronize with native home screen widgets (debounced so rapid edits don't spam storage)
   useEffect(() => {
-    WidgetService.updateWidgetData({
-      totalBalance: totals.netWorthInBase,
-      availableBalance: totals.availableLiquidityInBase,
-      currency: totals.activeCurrencyCode,
-      currencySymbol: localizedCurrency.symbol || totals.activeCurrencyCode,
-      lastUpdated: new Date().toLocaleTimeString(activeLanguage === 'ar' ? 'ar-SA' : 'en-US', { hour: '2-digit', minute: '2-digit' }),
-      activeWalletsCount: state.wallets.filter(w => !w.status || w.status === 'active').length,
-    });
-  }, [totals, state.wallets, localizedCurrency.symbol, activeLanguage]);
+    const timer = window.setTimeout(() => {
+      WidgetService.updateWidgetData({
+        totalBalance: totals.netWorthInBase,
+        availableBalance: totals.availableLiquidityInBase,
+        currency: totals.activeCurrencyCode,
+        currencySymbol: localizedCurrency.symbol || totals.activeCurrencyCode,
+        lastUpdated: new Date().toLocaleTimeString(activeLanguage === 'ar' ? 'ar-SA' : 'en-US', { hour: '2-digit', minute: '2-digit' }),
+        activeWalletsCount: state.wallets.filter(w => !w.status || w.status === 'active').length,
+      });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [totals.netWorthInBase, totals.availableLiquidityInBase, totals.activeCurrencyCode, state.wallets, localizedCurrency.symbol, activeLanguage]);
 
   // Specific calculation for current month's Cashflow (Income, Expense, Net)
   // Scoped to selected wallet's native currency if filtered, or base currency if all wallets
@@ -1116,8 +1153,9 @@ const App: React.FC = () => {
 
   const isExportingInAppRef = useRef(false);
 
-  const handlePrint = async (
-    type: 'summary' | 'detailed',
+  const runReportAction = useCallback(async (
+    mode: 'print' | 'share' | 'excel',
+    type: 'summary' | 'detailed' = 'detailed',
     walletId?: string | null,
     currencyFilter?: string | null,
     startDate?: string | null,
@@ -1125,13 +1163,8 @@ const App: React.FC = () => {
   ) => {
     if (isExportingInAppRef.current) return;
     isExportingInAppRef.current = true;
-
+    const current = stateRef.current;
     const targetWalletId = walletId !== undefined ? walletId : selectedWalletId;
-    setPrintType(type);
-    setPrintWalletFilter(targetWalletId);
-    setPrintCurrencyFilter(currencyFilter || null);
-    setPrintStartDate(startDate || null);
-    setPrintEndDate(endDate || null);
 
     try {
       const [{ generateFinancialReportSync }, { printOrShareFinancialReport }] = await Promise.all([
@@ -1140,146 +1173,77 @@ const App: React.FC = () => {
       ]);
 
       const model = generateFinancialReportSync({
-        transactions: state.transactions,
-        categories: state.categories,
-        wallets: state.wallets,
-        userName: state.userName,
-        baseCurrencyCode: state.currency.code,
-        exchangeRates: state.exchangeRates,
-        budgets: state.budgets,
-        debts: state.debts,
-        goals: state.goals,
+        transactions: current.transactions,
+        categories: current.categories,
+        wallets: current.wallets,
+        userName: current.userName,
+        baseCurrencyCode: current.currency.code,
+        exchangeRates: current.exchangeRates,
+        budgets: current.budgets,
+        debts: current.debts,
+        goals: current.goals,
         params: {
           type,
           walletId: targetWalletId,
           currencyCode: currencyFilter || null,
           startDate: startDate || null,
           endDate: endDate || null,
-          targetCurrencyCode: state.currency.code,
+          targetCurrencyCode: current.currency.code,
         },
       });
 
-      await printOrShareFinancialReport(model, 'print');
+      await printOrShareFinancialReport(model, mode);
     } catch (e) {
-      console.warn('Print handler error:', e);
-      // Fallback
-      setTimeout(() => {
-        window.print();
-      }, 500);
+      console.warn(`Report ${mode} error:`, e);
+      if (mode === 'excel') {
+        const { buildExecutiveCSVContentAsync, exportAndShareExecutiveCSV } = await import('./utils/exportHelper');
+        const csvContent = await buildExecutiveCSVContentAsync({
+          transactions: current.transactions,
+          categories: current.categories,
+          wallets: current.wallets,
+          userName: current.userName,
+          currency: current.currency,
+          exchangeRates: current.exchangeRates,
+          type,
+          filterWalletId: targetWalletId,
+          filterCurrency: currencyFilter || null,
+          startDate: startDate || null,
+          endDate: endDate || null,
+        });
+        const fileName = `Thari_Executive_Report_${type}_${formatLocalDateOnly(new Date())}.csv`;
+        exportAndShareExecutiveCSV(csvContent, fileName);
+      } else if (mode === 'share') {
+        setShowReportModal(true);
+      } else {
+        setTimeout(() => window.print(), 300);
+      }
     } finally {
       isExportingInAppRef.current = false;
     }
-  };
+  }, [selectedWalletId]);
 
-  const handleShare = async (
+  const handlePrint = useCallback((
     type: 'summary' | 'detailed',
     walletId?: string | null,
     currencyFilter?: string | null,
     startDate?: string | null,
     endDate?: string | null
-  ) => {
-    if (isExportingInAppRef.current) return;
-    isExportingInAppRef.current = true;
+  ) => runReportAction('print', type, walletId, currencyFilter, startDate, endDate), [runReportAction]);
 
-    const targetWalletId = walletId !== undefined ? walletId : selectedWalletId;
-    setPrintType(type);
-    setPrintWalletFilter(targetWalletId);
-    setPrintCurrencyFilter(currencyFilter || null);
-    setPrintStartDate(startDate || null);
-    setPrintEndDate(endDate || null);
-    
-    try {
-      const [{ generateFinancialReportSync }, { printOrShareFinancialReport }] = await Promise.all([
-        import('./services/reports/reportService'),
-        import('./services/reports/reportExportService')
-      ]);
+  const handleShare = useCallback((
+    type: 'summary' | 'detailed',
+    walletId?: string | null,
+    currencyFilter?: string | null,
+    startDate?: string | null,
+    endDate?: string | null
+  ) => runReportAction('share', type, walletId, currencyFilter, startDate, endDate), [runReportAction]);
 
-      const model = generateFinancialReportSync({
-        transactions: state.transactions,
-        categories: state.categories,
-        wallets: state.wallets,
-        userName: state.userName,
-        baseCurrencyCode: state.currency.code,
-        exchangeRates: state.exchangeRates,
-        budgets: state.budgets,
-        debts: state.debts,
-        goals: state.goals,
-        params: {
-          type,
-          walletId: targetWalletId,
-          currencyCode: currencyFilter || null,
-          startDate: startDate || null,
-          endDate: endDate || null,
-          targetCurrencyCode: state.currency.code,
-        },
-      });
-
-      await printOrShareFinancialReport(model, 'share');
-    } catch (e) {
-      console.warn('Share error:', e);
-      setShowReportModal(true);
-    } finally {
-      isExportingInAppRef.current = false;
-    }
-  };
-
-  const handleExportExcelReport = async (
+  const handleExportExcelReport = useCallback((
     type: 'summary' | 'detailed' = 'detailed',
     currencyFilter?: string | null,
     startDate?: string | null,
     endDate?: string | null
-  ) => {
-    if (isExportingInAppRef.current) return;
-    isExportingInAppRef.current = true;
-
-    try {
-      const [{ generateFinancialReportSync }, { printOrShareFinancialReport }] = await Promise.all([
-        import('./services/reports/reportService'),
-        import('./services/reports/reportExportService')
-      ]);
-
-      const model = generateFinancialReportSync({
-        transactions: state.transactions,
-        categories: state.categories,
-        wallets: state.wallets,
-        userName: state.userName,
-        baseCurrencyCode: state.currency.code,
-        exchangeRates: state.exchangeRates,
-        budgets: state.budgets,
-        debts: state.debts,
-        goals: state.goals,
-        params: {
-          type,
-          walletId: selectedWalletId,
-          currencyCode: currencyFilter || null,
-          startDate: startDate || null,
-          endDate: endDate || null,
-          targetCurrencyCode: state.currency.code,
-        },
-      });
-
-      await printOrShareFinancialReport(model, 'excel');
-    } catch (e) {
-      console.warn('Excel export report error:', e);
-      const csvContent = await buildExecutiveCSVContentAsync({
-        transactions: state.transactions,
-        categories: state.categories,
-        wallets: state.wallets,
-        userName: state.userName,
-        currency: state.currency,
-        exchangeRates: state.exchangeRates,
-        type,
-        filterWalletId: selectedWalletId,
-        filterCurrency: currencyFilter || null,
-        startDate: startDate || null,
-        endDate: endDate || null,
-      });
-      const fileName = `Thari_Executive_Report_${type}_${formatLocalDateOnly(new Date())}.csv`;
-      exportAndShareExecutiveCSV(csvContent, fileName);
-    } finally {
-      isExportingInAppRef.current = false;
-    }
-  };
+  ) => runReportAction('excel', type, selectedWalletId, currencyFilter, startDate, endDate), [runReportAction, selectedWalletId]);
 
   const handleEditTransaction = (tx: Transaction) => {
     setEditingTransaction(tx);
@@ -1340,20 +1304,15 @@ const App: React.FC = () => {
     );
   }, [activeLanguage, showToast]);
 
-  // Execute deletion after user confirms in the modern modal
-  const handleConfirmDeleteTransaction = useCallback(() => {
-    if (!transactionToDelete) return;
-    const target = transactionToDelete;
-    setTransactionToDelete(null);
-
-    // Save target transaction in ref for instant undo restoration
+  // Shared Soft-Delete Transaction Routine
+  const softDeleteTransaction = useCallback((target: Transaction) => {
     lastDeletedTransactionRef.current = target;
-
+    const nowIso = new Date().toISOString();
     const deletedItem: Transaction = {
       ...target,
       isDeleted: true,
-      deletedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      deletedAt: nowIso,
+      updatedAt: nowIso,
     };
 
     setState(p => ({
@@ -1377,44 +1336,22 @@ const App: React.FC = () => {
         onClick: () => handleRestoreTransaction(target.id, target)
       }
     );
-  }, [transactionToDelete, editingTransaction, activeLanguage, handleRestoreTransaction, showToast]);
+  }, [editingTransaction, activeLanguage, handleRestoreTransaction, showToast]);
+
+  // Execute deletion after user confirms in the modern modal
+  const handleConfirmDeleteTransaction = useCallback(() => {
+    if (!transactionToDelete) return;
+    const target = transactionToDelete;
+    setTransactionToDelete(null);
+    softDeleteTransaction(target);
+  }, [transactionToDelete, softDeleteTransaction]);
 
   // Soft Delete Handler (used directly or by form)
   const handleDeleteTransaction = useCallback((id: string) => {
-    const target = state.transactions.find(t => t.id === id);
+    const target = stateRef.current.transactions.find(t => t.id === id);
     if (!target) return;
-
-    lastDeletedTransactionRef.current = target;
-
-    const deletedItem: Transaction = {
-      ...target,
-      isDeleted: true,
-      deletedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    setState(p => ({
-      ...p,
-      transactions: p.transactions.filter(t => t.id !== id),
-      trashTransactions: [deletedItem, ...(p.trashTransactions || []).filter(t => t.id !== id)],
-    }));
-
-    if (editingTransaction?.id === id) {
-      setEditingTransaction(null);
-      setShowAddForm(false);
-    }
-
-    NativeHaptics.notification('WARNING').catch(() => {});
-
-    showToast(
-      activeLanguage === 'en' ? 'Transaction moved to recycle bin' : 'تم نقل المعاملة إلى سلة المحذوفات',
-      'info',
-      {
-        label: activeLanguage === 'en' ? 'Undo' : 'تراجع',
-        onClick: () => handleRestoreTransaction(target.id, target)
-      }
-    );
-  }, [state.transactions, editingTransaction, activeLanguage, handleRestoreTransaction, showToast]);
+    softDeleteTransaction(target);
+  }, [softDeleteTransaction]);
 
   const handlePermanentDelete = (id: string) => {
     const target = state.trashTransactions?.find(t => t.id === id);
@@ -1482,60 +1419,16 @@ const App: React.FC = () => {
     });
   };
 
-  const handleRestoreState = (rawRestoredData: any) => {
+  const handleRestoreState = useCallback((rawRestoredData: any) => {
     if (!rawRestoredData || typeof rawRestoredData !== 'object') return;
-    
-    // Schema Sanitization and Normalization
-    let restoredCurrency = rawRestoredData.currency;
-    if (typeof restoredCurrency === 'string') {
-      restoredCurrency = DEFAULT_CURRENCIES.find(c => c.code === restoredCurrency) || DEFAULT_CURRENCIES[0];
-    } else if (!restoredCurrency || !restoredCurrency.code) {
-      restoredCurrency = DEFAULT_CURRENCIES[0];
-    }
-
-    const rawRestoredCurrencies = (rawRestoredData.currencies && Array.isArray(rawRestoredData.currencies) && rawRestoredData.currencies.length > 0)
-      ? rawRestoredData.currencies
-      : DEFAULT_CURRENCIES;
-
-    const defaultCodes = new Set(DEFAULT_CURRENCIES.map(c => c.code));
-    const restoredCurrencies = [
-      ...DEFAULT_CURRENCIES,
-      ...rawRestoredCurrencies.filter((c: any) => c && c.code && !defaultCodes.has(c.code))
-    ];
-
-    const restoredCategories = (rawRestoredData.categories && Array.isArray(rawRestoredData.categories) && rawRestoredData.categories.length > 0)
-      ? rawRestoredData.categories
-      : INITIAL_CATEGORIES;
-
-    const restoredWallets = (rawRestoredData.wallets && Array.isArray(rawRestoredData.wallets) && rawRestoredData.wallets.length > 0)
-      ? rawRestoredData.wallets
-      : INITIAL_STATE.wallets;
-
-    const restoredExchangeRates = (rawRestoredData.exchangeRates && typeof rawRestoredData.exchangeRates === 'object')
-      ? { ...DEFAULT_EXCHANGE_RATES, ...rawRestoredData.exchangeRates }
-      : DEFAULT_EXCHANGE_RATES;
-
+    const normalized = normalizeStoredState(rawRestoredData);
     const sanitizedState: AppState = {
-      ...INITIAL_STATE,
-      ...rawRestoredData,
-      currency: restoredCurrency,
-      currencies: restoredCurrencies,
-      categories: restoredCategories,
-      wallets: restoredWallets,
-      exchangeRates: restoredExchangeRates,
-      transactions: Array.isArray(rawRestoredData.transactions) ? rawRestoredData.transactions : [],
-      trashTransactions: Array.isArray(rawRestoredData.trashTransactions) ? rawRestoredData.trashTransactions : [],
-      debts: Array.isArray(rawRestoredData.debts) ? rawRestoredData.debts : [],
-      budgets: Array.isArray(rawRestoredData.budgets) ? rawRestoredData.budgets : [],
-      goals: Array.isArray(rawRestoredData.goals) ? rawRestoredData.goals : [],
-      subscriptions: Array.isArray(rawRestoredData.subscriptions) ? rawRestoredData.subscriptions : [],
-      recurringRules: Array.isArray(rawRestoredData.recurringRules) ? rawRestoredData.recurringRules : [],
+      ...normalized,
       isLocked: !!rawRestoredData.pin,
     };
-
     setState(sanitizedState);
     saveSecureStateSync(STORAGE_KEY, sanitizedState);
-  };
+  }, []);
 
   const handleSubmitTransaction = (txData: any) => {
     // Strictly forbid negative or zero values in transactions (except adjustments which can have negative/positive balance diffs)
@@ -1991,46 +1884,56 @@ const App: React.FC = () => {
     }
   };
 
+  const fullScreenFallback = (
+    <div className="fixed inset-0 bg-[#0A0D10] text-[#F4F1EA] z-[9999] flex items-center justify-center">
+      <div className="text-center">
+        <Logo size={58} />
+        <div className="mt-4 text-xs text-slate-400">جاري إعداد تطبيق ثري…</div>
+      </div>
+    </div>
+  );
+
   if (showPrivacyPolicy) {
-    return <AboutAndPrivacy onBack={() => setShowPrivacyPolicy(false)} language={state.language || 'ar'} initialTab="privacy" />;
+    return (
+      <React.Suspense fallback={fullScreenFallback}>
+        <AboutAndPrivacy onBack={() => setShowPrivacyPolicy(false)} language={state.language || 'ar'} initialTab="privacy" />
+      </React.Suspense>
+    );
   }
 
   if (!isHydrated && !state.hasAcceptedTerms) {
-    return (
-      <div className="fixed inset-0 bg-[#0A0D10] text-[#F4F1EA] z-[9999] flex items-center justify-center">
-        <div className="text-center">
-          <Logo size={58} />
-          <div className="mt-4 text-xs text-slate-400">جاري إعداد تطبيق ثري…</div>
-        </div>
-      </div>
-    );
+    return fullScreenFallback;
   }
 
   if (!state.hasAcceptedTerms) {
     return (
-      <WelcomeScreen 
-        onAccept={() => {
-          setState(p => ({ ...p, hasAcceptedTerms: true, hasSeenWalkthrough: true }));
-          setShowWalkthroughModal(true);
-        }} 
-        onShowPrivacy={() => setShowPrivacyPolicy(true)} 
-      />
+      <React.Suspense fallback={fullScreenFallback}>
+        <WelcomeScreen 
+          onAccept={() => {
+            setState(p => ({ ...p, hasAcceptedTerms: true, hasSeenWalkthrough: true }));
+            setShowWalkthroughModal(true);
+          }} 
+          onShowPrivacy={() => setShowPrivacyPolicy(true)} 
+        />
+      </React.Suspense>
     );
   }
 
   if (state.isLocked && (!!state.pin || state.isBiometricEnabled === true)) {
     return (
-      <LockScreen 
-        savedPin={state.pin || ''} 
-        pinSalt={state.pinSalt}
-        isBiometricEnabled={state.isBiometricEnabled === true} 
-        onUnlock={() => {
-          justUnlockedRef.current = Date.now() + 5000;
-          try { sessionStorage.removeItem('thari_bg_ts'); } catch (e) {}
-          setState(p => ({ ...p, isLocked: false }));
-        }} 
-        onRehashPin={(newPinHash, newSalt) => setState(p => ({ ...p, pin: newPinHash, pinSalt: newSalt }))}
-      />
+      <React.Suspense fallback={fullScreenFallback}>
+        <LockScreen 
+          savedPin={state.pin || ''} 
+          pinSalt={state.pinSalt}
+          isBiometricEnabled={state.isBiometricEnabled === true} 
+          onUnlock={() => {
+            justUnlockedRef.current = Date.now() + 5000;
+            try { sessionStorage.removeItem('thari_bg_ts'); } catch (e) {}
+            setState(p => ({ ...p, isLocked: false }));
+          }} 
+          onRehashPin={(newPinHash, newSalt) => setState(p => ({ ...p, pin: newPinHash, pinSalt: newSalt }))}
+        />
+      </React.Suspense>
     );
   }
 
@@ -2044,25 +1947,7 @@ const App: React.FC = () => {
         paddingRight: 'env(safe-area-inset-right, 0px)'
       } as React.CSSProperties}
     >
-      
-      {/* Hidden Print Report */}
-      <React.Suspense fallback={null}>
-        <FinancialReport 
-          transactions={state.transactions} 
-          categories={state.categories} 
-          currency={state.currency} 
-          userName={state.userName} 
-          wallets={state.wallets} 
-          type={printType} 
-          exchangeRates={state.exchangeRates}
-          filterWalletId={printWalletFilter} 
-          filterCurrency={printCurrencyFilter}
-          startDate={printStartDate}
-          endDate={printEndDate}
-        />
-      </React.Suspense>
-      
-      <div className="flex flex-row flex-1 print:hidden relative z-20 overflow-hidden min-h-screen">
+      <div className="flex flex-row flex-1 print:hidden relative z-20 overflow-hidden min-h-full">
         {/* Architectural Desktop Sidebar (≥ 768px) */}
         <DesktopSidebar
           activeTab={activeTab}
@@ -2095,7 +1980,7 @@ const App: React.FC = () => {
           {/* Top Header - Displayed on Dashboard (الرئيسية) */}
           {activeTab === 'dashboard' && (
           <header 
-            className="sticky top-0 shrink-0 px-2.5 sm:px-4 md:px-6 py-2 sm:py-2.5 glass-effect border-b border-white/5 z-30 backdrop-blur-xl bg-[#0A0D10]/90 animate-fade" 
+            className="sticky top-0 shrink-0 px-2.5 sm:px-4 md:px-6 py-2 sm:py-2.5 border-b border-white/5 z-30 bg-[#0A0D10]/96 md:backdrop-blur-md" 
             style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.45rem)' }}
           >
             <div className="flex justify-between items-center max-w-6xl mx-auto w-full gap-1.5 sm:gap-3 min-w-0">
@@ -2381,6 +2266,7 @@ const App: React.FC = () => {
                     onToggleSeparateCurrencies={(val) => setState(p => ({ ...p, showSeparateCurrencies: val }))}
                     onOpenSettings={() => setActiveTab('settings')}
                     onOpenReports={() => setShowReportModal(true)}
+                    walletSummaries={totals.walletSummaries}
                   />
                 )}
 
@@ -2696,6 +2582,7 @@ const App: React.FC = () => {
                         onShowPrivacyPolicy={() => setShowPrivacyPolicy(true)} 
                         onOpenWalkthrough={() => setShowWalkthroughModal(true)}
                         onOpenTrash={() => setShowTrashModal(true)}
+                        onOpenReports={() => setShowReportModal(true)}
                         onOpenCurrencySelector={() => setShowCurrencySelector(true)}
                         onSelectCurrency={(curr) => setState(p => {
                           const exists = p.currencies.some(c => c.code === curr.code);
@@ -2722,7 +2609,7 @@ const App: React.FC = () => {
             ? 'opacity-0 translate-y-24 pointer-events-none invisible' 
             : 'opacity-100 translate-y-0'
         }`}>
-            <nav className="pointer-events-auto w-full max-w-lg bg-[#11161C]/95 backdrop-blur-2xl border border-white/10 flex items-center justify-between px-1.5 xs:px-2.5 py-1.5 rounded-[2rem] shadow-[0_20px_50px_rgba(0,0,0,0.6)] ring-1 ring-white/5">
+            <nav className="pointer-events-auto w-full max-w-lg bg-[#11161C]/96 border border-white/10 flex items-center justify-between px-1.5 xs:px-2.5 py-1.5 rounded-[2rem] shadow-[0_14px_32px_rgba(0,0,0,0.55)] ring-1 ring-white/5">
                 <NavButton icon={<LayoutDashboard />} label={t.dashboard} active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
                 <NavButton icon={<History />} label={activeLanguage === 'en' ? 'History' : 'السجل'} active={activeTab === 'transactions'} onClick={() => setActiveTab('transactions')} />
                 <NavButton icon={<HandCoins />} label={activeLanguage === 'en' ? 'Debts' : 'الديون'} active={activeTab === 'debts'} onClick={() => setActiveTab('debts')} />
@@ -2844,7 +2731,6 @@ const App: React.FC = () => {
                 t={t}
               />
           )}
-          {showPrivacyPolicy && <AboutAndPrivacy onBack={() => setShowPrivacyPolicy(false)} language={state.language || 'ar'} initialTab="privacy" />}
           {showCurrencySelector && (
             <CurrencySelectorModal
               isOpen={showCurrencySelector}
@@ -2905,65 +2791,72 @@ const App: React.FC = () => {
             />
           )}
 
-          <SmartAlertsDrawer
-            isOpen={showSmartAlertsDrawer}
-            onClose={() => setShowSmartAlertsDrawer(false)}
-            budgets={state.budgets}
-            transactions={state.transactions}
-            debts={state.debts}
-            wallets={state.wallets}
-            walletBalances={totals.walletSummaries}
-            categories={state.categories}
-            currentCurrency={state.currency}
-            exchangeRates={state.exchangeRates}
-            dismissedAlertIds={dismissedAlertIds}
-            onDismissAlert={handleDismissAlert}
-            onOpenPayDebt={(debt) => {
-              setShowSmartAlertsDrawer(false);
-              setEditingTransaction(null);
-              setFormPrefillDebtId(debt.id);
-              setFormPrefillPerson(debt.personName);
-              setFormPrefillDebt(debt);
-              setFormDefaultType('debt_repayment');
-              setShowAddForm(true);
-            }}
-            onOpenAdjustBudget={() => {
-              setShowSmartAlertsDrawer(false);
-              setActiveTab('budgets');
-            }}
-            onNavigateToTab={(tab) => {
-              setShowSmartAlertsDrawer(false);
-              if (tab === 'debts' || tab === 'budgets' || tab === 'dashboard' || tab === 'forecast' || tab === 'reports') {
-                setActiveTab(tab as TabType);
-              }
-            }}
-          />
+          {showSmartAlertsDrawer && (
+            <SmartAlertsDrawer
+              isOpen={showSmartAlertsDrawer}
+              onClose={() => setShowSmartAlertsDrawer(false)}
+              budgets={state.budgets}
+              transactions={state.transactions}
+              debts={state.debts}
+              wallets={state.wallets}
+              walletBalances={totals.walletSummaries}
+              categories={state.categories}
+              currentCurrency={state.currency}
+              exchangeRates={state.exchangeRates}
+              dismissedAlertIds={dismissedAlertIds}
+              precomputedAlerts={activeSmartAlerts}
+              onDismissAlert={handleDismissAlert}
+              onOpenPayDebt={(debt) => {
+                setShowSmartAlertsDrawer(false);
+                setEditingTransaction(null);
+                setFormPrefillDebtId(debt.id);
+                setFormPrefillPerson(debt.personName);
+                setFormPrefillDebt(debt);
+                setFormDefaultType('debt_repayment');
+                setShowAddForm(true);
+              }}
+              onOpenAdjustBudget={() => {
+                setShowSmartAlertsDrawer(false);
+                setActiveTab('budgets');
+              }}
+              onNavigateToTab={(tab) => {
+                setShowSmartAlertsDrawer(false);
+                if (tab === 'debts' || tab === 'budgets' || tab === 'dashboard' || tab === 'forecast' || tab === 'reports') {
+                  setActiveTab(tab as TabType);
+                }
+              }}
+            />
+          )}
 
-          <OnboardingGuideModal
-            isOpen={showWalkthroughModal}
-            onClose={() => {
-              setShowWalkthroughModal(false);
-              setState(p => ({ ...p, hasSeenWalkthrough: true }));
-              try { localStorage.setItem('thari_walkthrough_seen_v1', 'true'); } catch (e) {}
-            }}
-            onFinish={() => {
-              setShowWalkthroughModal(false);
-              setState(p => ({ ...p, hasSeenWalkthrough: true }));
-              try { localStorage.setItem('thari_walkthrough_seen_v1', 'true'); } catch (e) {}
-              showToast(state.language === 'en' ? 'Welcome to Thari! Start by adding your first wallet or transaction.' : 'مرحباً بك في ثَـري! ابدأ الآن بإضافة محفظتك أو تسجيل أول عملية.', 'success');
-            }}
-          />
+          {showWalkthroughModal && (
+            <OnboardingGuideModal
+              isOpen={showWalkthroughModal}
+              onClose={() => {
+                setShowWalkthroughModal(false);
+                setState(p => ({ ...p, hasSeenWalkthrough: true }));
+                try { localStorage.setItem('thari_walkthrough_seen_v1', 'true'); } catch (e) {}
+              }}
+              onFinish={() => {
+                setShowWalkthroughModal(false);
+                setState(p => ({ ...p, hasSeenWalkthrough: true }));
+                try { localStorage.setItem('thari_walkthrough_seen_v1', 'true'); } catch (e) {}
+                showToast(state.language === 'en' ? 'Welcome to Thari! Start by adding your first wallet or transaction.' : 'مرحباً بك في ثَـري! ابدأ الآن بإضافة محفظتك أو تسجيل أول عملية.', 'success');
+              }}
+            />
+          )}
 
-          <ConfirmDeleteModal
-            isOpen={Boolean(transactionToDelete)}
-            transaction={transactionToDelete}
-            onClose={() => setTransactionToDelete(null)}
-            onConfirm={handleConfirmDeleteTransaction}
-            walletName={state.wallets.find(w => w.id === transactionToDelete?.walletId)?.name}
-            destWalletName={state.wallets.find(w => w.id === transactionToDelete?.destinationWalletId)?.name}
-            categoryName={state.categories.find(c => c.id === transactionToDelete?.categoryId)?.name}
-            language={activeLanguage}
-          />
+          {Boolean(transactionToDelete) && (
+            <ConfirmDeleteModal
+              isOpen={Boolean(transactionToDelete)}
+              transaction={transactionToDelete}
+              onClose={() => setTransactionToDelete(null)}
+              onConfirm={handleConfirmDeleteTransaction}
+              walletName={state.wallets.find(w => w.id === transactionToDelete?.walletId)?.name}
+              destWalletName={state.wallets.find(w => w.id === transactionToDelete?.destinationWalletId)?.name}
+              categoryName={state.categories.find(c => c.id === transactionToDelete?.categoryId)?.name}
+              language={activeLanguage}
+            />
+          )}
         </AnimatePresence>
         </React.Suspense>
 

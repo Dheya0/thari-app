@@ -1,35 +1,20 @@
 import React, { useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { 
   Bell, 
   AlertTriangle, 
   Clock, 
   CheckCircle2, 
   X, 
-  ArrowRight, 
-  ShieldAlert, 
-  TrendingDown, 
   Wallet as WalletIcon,
   PieChart,
-  HandCoins,
-  ChevronLeft
+  HandCoins
 } from 'lucide-react';
 import { Budget, Transaction, Debt, Wallet, Category, Currency } from '../types';
-import { convertCurrency } from '../constants';
+import { computeSmartAlerts, SmartAlertItem } from '../utils/smartAlerts';
 
-export interface SmartAlertItem {
-  id: string;
-  type: 'critical' | 'warning' | 'info';
-  category: 'budget_breach' | 'budget_warning' | 'debt_overdue' | 'debt_due_today' | 'debt_due_soon' | 'wallet_low';
-  title: string;
-  message: string;
-  actionType?: 'pay_debt' | 'adjust_budget' | 'view_wallet';
-  targetId?: string;
-  debt?: Debt;
-  budgetId?: string;
-  amount?: number;
-  currencyCode?: string;
-}
+export { computeSmartAlerts };
+export type { SmartAlertItem };
 
 interface SmartAlertsDrawerProps {
   isOpen: boolean;
@@ -43,165 +28,11 @@ interface SmartAlertsDrawerProps {
   currentCurrency: Currency;
   exchangeRates: Record<string, number>;
   dismissedAlertIds: string[];
+  precomputedAlerts?: SmartAlertItem[];
   onDismissAlert: (alertId: string) => void;
   onOpenPayDebt?: (debt: Debt) => void;
   onOpenAdjustBudget?: (categoryId: string) => void;
   onNavigateToTab?: (tab: string) => void;
-}
-
-export function computeSmartAlerts(
-  budgets: Budget[],
-  transactions: Transaction[],
-  debts: Debt[],
-  wallets: Wallet[],
-  categories: Category[],
-  currentCurrency: Currency,
-  exchangeRates: Record<string, number>,
-  dismissedIds: string[] = [],
-  walletBalances?: Record<string, { currentBalance: number; currencyCode?: string }>
-): SmartAlertItem[] {
-  const list: SmartAlertItem[] = [];
-  const dismissedSet = new Set(dismissedIds);
-
-  // 1. Budget Alerts (Current Month's spending vs budget limit)
-  const currentYearMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
-  budgets.forEach(b => {
-    const categoryName = categories.find(c => c.id === b.categoryId)?.name || 'تصنيف';
-    const spent = transactions
-      .filter(t => t.categoryId === b.categoryId && (t.type === 'expense' || t.type === 'transfer_to_goal') && !t.isDeleted && !t.isFinancing && t.date && t.date.startsWith(currentYearMonth))
-      .reduce((sum, t) => {
-        const txAmt = Number(t.amount) || 0;
-        const txCurr = t.currency || currentCurrency.code;
-        const inBase = convertCurrency(txAmt, txCurr, b.currencyCode || currentCurrency.code, exchangeRates);
-        return sum + inBase;
-      }, 0);
-
-    const percent = b.amount > 0 ? (spent / b.amount) * 100 : 0;
-    const alertId100 = `b-breach-${b.categoryId}`;
-    const alertId85 = `b-warn-${b.categoryId}`;
-
-    if (percent >= 100 && !dismissedSet.has(alertId100)) {
-      const overAmount = spent - b.amount;
-      list.push({
-        id: alertId100,
-        type: 'critical',
-        category: 'budget_breach',
-        title: `تجاوز ميزانية ${categoryName}`,
-        message: `تم استهلاك ${Math.round(percent)}% من السقف المحدد لشهر ${new Date().toLocaleDateString('ar-SA', { month: 'long' })}، بتجاوز قدره ${Math.round(overAmount).toLocaleString()} ${b.currencyCode || currentCurrency.code}.`,
-        actionType: 'adjust_budget',
-        targetId: b.categoryId,
-        budgetId: b.categoryId,
-        amount: overAmount,
-        currencyCode: b.currencyCode || currentCurrency.code
-      });
-    } else if (percent >= 85 && percent < 100 && !dismissedSet.has(alertId85)) {
-      list.push({
-        id: alertId85,
-        type: 'warning',
-        category: 'budget_warning',
-        title: `اقتراب نفاد ميزانية ${categoryName}`,
-        message: `وصل إنفاق الشهر الحالي إلى ${Math.round(percent)}% من السقف المعتمد. يرجى مراقبة المصروفات المتبقية.`,
-        actionType: 'adjust_budget',
-        targetId: b.categoryId,
-        budgetId: b.categoryId
-      });
-    }
-  });
-
-  // 2. Debts Due Dates & Overdue Alerts
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  debts.filter(d => !d.isPaid && d.dueDate).forEach(d => {
-    const due = new Date(d.dueDate!);
-    due.setHours(0, 0, 0, 0);
-    const diffDays = Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    const isToMe = d.type === 'to_me';
-    const debtId = `debt-${d.id}`;
-
-    if (diffDays < 0) {
-      const alertId = `${debtId}-overdue`;
-      if (!dismissedSet.has(alertId)) {
-        list.push({
-          id: alertId,
-          type: 'critical',
-          category: 'debt_overdue',
-          title: isToMe ? `تأخر سداد دين لك` : `دين متأخر عليك`,
-          message: isToMe
-            ? `تأخر "${d.personName}" في سداد المستحق بمقدار ${Math.abs(diffDays)} يوماً (${Math.round((d.amount || d.originalAmount || 0) - (d.paidAmount || 0)).toLocaleString()} ${d.currency}).`
-            : `تجاوزت تاريخ استحقاق سداد دينك لـ "${d.personName}" بمقدار ${Math.abs(diffDays)} يوماً.`,
-          actionType: isToMe ? undefined : 'pay_debt',
-          debt: d,
-          targetId: d.id
-        });
-      }
-    } else if (diffDays === 0) {
-      const alertId = `${debtId}-today`;
-      if (!dismissedSet.has(alertId)) {
-        list.push({
-          id: alertId,
-          type: 'warning',
-          category: 'debt_due_today',
-          title: isToMe ? `موعد استحقاق دين لك اليوم` : `موعد سداد دين عليك اليوم`,
-          message: isToMe
-            ? `اليوم موعد تحصيل دين "${d.personName}" بمبلغ ${Math.round((d.amount || d.originalAmount || 0) - (d.paidAmount || 0)).toLocaleString()} ${d.currency}.`
-            : `اليوم موعد سداد دينك لـ "${d.personName}" بمبلغ ${Math.round((d.amount || d.originalAmount || 0) - (d.paidAmount || 0)).toLocaleString()} ${d.currency}.`,
-          actionType: isToMe ? undefined : 'pay_debt',
-          debt: d,
-          targetId: d.id
-        });
-      }
-    } else if (diffDays <= 3) {
-      const alertId = `${debtId}-3days`;
-      if (!dismissedSet.has(alertId)) {
-        list.push({
-          id: alertId,
-          type: 'warning',
-          category: 'debt_due_soon',
-          title: isToMe ? `استحقاق دين لك خلال ${diffDays} أيام` : `استحقاق دين عليك خلال ${diffDays} أيام`,
-          message: isToMe
-            ? `موعد استحقاق دين "${d.personName}" خلال ${diffDays} أيام (${d.dueDate}).`
-            : `موعد سداد دينك لـ "${d.personName}" خلال ${diffDays} أيام. تأكد من توفر الرصيد.`,
-          actionType: isToMe ? undefined : 'pay_debt',
-          debt: d,
-          targetId: d.id
-        });
-      }
-    } else if (diffDays <= 7) {
-      const alertId = `${debtId}-7days`;
-      if (!dismissedSet.has(alertId)) {
-        list.push({
-          id: alertId,
-          type: 'info',
-          category: 'debt_due_soon',
-          title: `تذكير استحقاق قادم (خلال أسبوع)`,
-          message: `دين "${d.personName}" مستحق بتاريخ ${d.dueDate} (${Math.round((d.amount || d.originalAmount || 0) - (d.paidAmount || 0)).toLocaleString()} ${d.currency}).`,
-          actionType: isToMe ? undefined : 'pay_debt',
-          debt: d,
-          targetId: d.id
-        });
-      }
-    }
-  });
-
-  // 3. Low Wallet Balance Alerts (Uses live computed balances)
-  wallets.forEach(w => {
-    const liveBal = walletBalances?.[w.id]?.currentBalance ?? (w.currentBalance !== undefined ? w.currentBalance : (w.openingBalance || 0));
-    const alertId = `wallet-low-${w.id}`;
-    if (liveBal <= 0 && !dismissedSet.has(alertId)) {
-      list.push({
-        id: alertId,
-        type: 'critical',
-        category: 'wallet_low',
-        title: `نفاد رصيد محفظة ${w.name}`,
-        message: `رصيد المحفظة حالياً (${Math.round(liveBal).toLocaleString()} ${w.currencyCode}). قد يؤدي ذلك لعجز عند سداد الالتزامات.`,
-        actionType: 'view_wallet',
-        targetId: w.id
-      });
-    }
-  });
-
-  return list;
 }
 
 export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
@@ -216,12 +47,15 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
   currentCurrency,
   exchangeRates,
   dismissedAlertIds,
+  precomputedAlerts,
   onDismissAlert,
   onOpenPayDebt,
   onOpenAdjustBudget,
   onNavigateToTab
 }) => {
   const alerts = useMemo(() => {
+    if (precomputedAlerts) return precomputedAlerts;
+    if (!isOpen) return [];
     return computeSmartAlerts(
       budgets,
       transactions,
@@ -233,22 +67,22 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
       dismissedAlertIds,
       walletBalances
     );
-  }, [budgets, transactions, debts, wallets, walletBalances, categories, currentCurrency, exchangeRates, dismissedAlertIds]);
+  }, [isOpen, precomputedAlerts, budgets, transactions, debts, wallets, walletBalances, categories, currentCurrency, exchangeRates, dismissedAlertIds]);
 
   if (!isOpen) return null;
 
   return (
     <div 
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-y-auto no-print"
+      className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 overflow-y-auto no-print"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 10 }}
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        className="w-full max-w-lg bg-[#11161C] border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+        transition={{ duration: 0.16, ease: 'easeOut' }}
+        className="w-full max-w-lg bg-[#11161C] border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85dvh]"
       >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between bg-black/30">

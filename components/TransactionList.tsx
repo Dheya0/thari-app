@@ -1,21 +1,13 @@
-import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState, useMemo, useEffect, useRef, useDeferredValue, useCallback } from 'react';
 import {
-  Trash2,
-  Edit2,
   Wallet as WalletIcon,
   Coins,
-  Filter,
-  Calendar,
   Search,
   ArrowLeftRight,
   SlidersHorizontal,
   Paperclip,
-  Eye,
   X,
-  CheckCircle2,
-  Clock,
-  Sparkles
+  ChevronDown,
 } from 'lucide-react';
 import { Transaction, Category, TransactionType, Wallet, Currency } from '../types';
 import { loadReceiptDataUrl } from '../services/receiptStorage';
@@ -39,6 +31,8 @@ interface TransactionListProps {
   onWalletFilterChange?: (walletId: string | null) => void;
 }
 
+const PAGE_SIZE = 40;
+
 const TransactionList: React.FC<TransactionListProps> = ({
   transactions,
   categories,
@@ -52,14 +46,15 @@ const TransactionList: React.FC<TransactionListProps> = ({
   showFilters = false,
   language = 'ar',
   initialWalletId,
-  onWalletFilterChange
+  onWalletFilterChange,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
   const [walletFilter, setWalletFilter] = useState<string>(initialWalletId || 'all');
   const [currencyFilter, setCurrencyFilter] = useState<string>('all');
   const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState(50);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const loadMoreTriggerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (initialWalletId) {
@@ -69,74 +64,77 @@ const TransactionList: React.FC<TransactionListProps> = ({
     }
   }, [initialWalletId]);
 
-  // Reset visibleCount when search or filters change
   useEffect(() => {
-    setVisibleCount(50);
+    setVisibleCount(PAGE_SIZE);
   }, [searchQuery, typeFilter, walletFilter, currencyFilter]);
 
-  // Extract all unique currencies present in current transactions
+  // O(1) lookup maps so rendering never runs O(N*M) Array.find loops
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, Category>();
+    for (const c of categories) map.set(c.id, c);
+    return map;
+  }, [categories]);
+
+  const walletMap = useMemo(() => {
+    const map = new Map<string, Wallet>();
+    for (const w of wallets) map.set(w.id, w);
+    return map;
+  }, [wallets]);
+
+  const currencyMap = useMemo(() => {
+    const map = new Map<string, Currency>();
+    for (const c of DEFAULT_CURRENCIES) map.set(c.code, c);
+    for (const c of currencies) map.set(c.code, c);
+    return map;
+  }, [currencies]);
+
   const uniqueCurrenciesInTx = useMemo(() => {
     const set = new Set<string>();
-    transactions.forEach(t => {
+    for (const t of transactions) {
       if (t.currency) set.add(t.currency);
-    });
+    }
     return Array.from(set);
   }, [transactions]);
 
   const deferredQuery = useDeferredValue(searchQuery);
 
-  const categoryNameMap = useMemo(() => {
-    const map = new Map<string, string>();
-    categories.forEach(c => map.set(c.id, c.name.toLowerCase()));
-    return map;
-  }, [categories]);
-
-  const walletNameMap = useMemo(() => {
-    const map = new Map<string, string>();
-    wallets.forEach(w => map.set(w.id, w.name.toLowerCase()));
-    return map;
-  }, [wallets]);
-
-  // Fast in-memory token index for instant O(1) keyword filtering without freezing UI
+  // Fast in-memory token index for O(1) keyword filtering without freezing UI
   const searchIndexMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const tx of transactions) {
       if (tx.isDeleted) continue;
-      const catName = categoryNameMap.get(tx.categoryId) || '';
-      const srcWalletName = (tx.walletId ? walletNameMap.get(tx.walletId) : '') || '';
-      const destWalletName = (tx.destinationWalletId ? walletNameMap.get(tx.destinationWalletId) : '') || '';
+      const catName = categoryMap.get(tx.categoryId)?.name.toLowerCase() || '';
+      const srcWalletName = (tx.walletId ? walletMap.get(tx.walletId)?.name.toLowerCase() : '') || '';
+      const destWalletName = (tx.destinationWalletId ? walletMap.get(tx.destinationWalletId)?.name.toLowerCase() : '') || '';
       const token = `${tx.note || ''} ${tx.amount} ${tx.date || ''} ${catName} ${srcWalletName} ${destWalletName} ${tx.currency || ''}`.toLowerCase();
       map.set(tx.id, token);
     }
     return map;
-  }, [transactions, categoryNameMap, walletNameMap]);
-
-  const filteredTransactions = useMemo(() => {
-    const query = deferredQuery.trim().toLowerCase();
-
-    return transactions.filter(tx => {
-      if (tx.isDeleted) return false;
-
-      const matchType = typeFilter === 'all' || tx.type === typeFilter;
-      const matchWallet =
-        walletFilter === 'all' ||
-        tx.walletId === walletFilter ||
-        tx.destinationWalletId === walletFilter;
-      const matchCurrency = currencyFilter === 'all' || tx.currency === currencyFilter;
-
-      if (!matchType || !matchWallet || !matchCurrency) return false;
-
-      if (query) {
-        const tokens = searchIndexMap.get(tx.id);
-        return tokens ? tokens.includes(query) : false;
-      }
-
-      return true;
-    });
-  }, [transactions, typeFilter, walletFilter, currencyFilter, deferredQuery, searchIndexMap]);
+  }, [transactions, categoryMap, walletMap]);
 
   const sortedTransactions = useMemo(() => {
-    return [...filteredTransactions].sort((a, b) => {
+    const query = deferredQuery.trim().toLowerCase();
+    const filtered: Transaction[] = [];
+
+    for (const tx of transactions) {
+      if (tx.isDeleted) continue;
+      if (typeFilter !== 'all' && tx.type !== typeFilter) continue;
+      if (
+        walletFilter !== 'all' &&
+        tx.walletId !== walletFilter &&
+        tx.destinationWalletId !== walletFilter
+      ) {
+        continue;
+      }
+      if (currencyFilter !== 'all' && tx.currency !== currencyFilter) continue;
+      if (query) {
+        const tokens = searchIndexMap.get(tx.id);
+        if (!tokens || !tokens.includes(query)) continue;
+      }
+      filtered.push(tx);
+    }
+
+    filtered.sort((a, b) => {
       const dateA = a.date || '';
       const dateB = b.date || '';
       if (dateA === dateB) {
@@ -144,252 +142,48 @@ const TransactionList: React.FC<TransactionListProps> = ({
       }
       return dateB.localeCompare(dateA);
     });
-  }, [filteredTransactions]);
 
-  const [scrollTop, setScrollTop] = useState(0);
-  const scrollContainerRef = React.useRef<HTMLDivElement>(null);
-  const scrollRafRef = React.useRef<number | null>(null);
-  const ROW_HEIGHT = 88; // px per transaction card in virtualized mode
-  const overscan = 5;
-  const containerHeight = 650;
+    return filtered;
+  }, [transactions, typeFilter, walletFilter, currencyFilter, deferredQuery, searchIndexMap]);
 
   const totalCount = sortedTransactions.length;
-  // Lower virtualization threshold to 40 items so scrolling remains 60fps on all devices
-  const isLargeDataset = totalCount > 40;
-  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - overscan);
-  const endIndex = Math.min(totalCount, startIndex + Math.ceil(containerHeight / ROW_HEIGHT) + overscan * 2);
-  const visibleSlice = sortedTransactions.slice(startIndex, endIndex);
+  const visibleItems = useMemo(
+    () => sortedTransactions.slice(0, visibleCount),
+    [sortedTransactions, visibleCount]
+  );
+  const hasMore = visibleCount < totalCount;
 
-  const handleScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    if (!isLargeDataset) return;
-    const currentScrollTop = e.currentTarget.scrollTop;
-    if (scrollRafRef.current !== null) {
-      cancelAnimationFrame(scrollRafRef.current);
-    }
-    scrollRafRef.current = requestAnimationFrame(() => {
-      setScrollTop(currentScrollTop);
-      scrollRafRef.current = null;
-    });
-  }, [isLargeDataset]);
-
-  React.useEffect(() => {
-    return () => {
-      if (scrollRafRef.current !== null) {
-        cancelAnimationFrame(scrollRafRef.current);
-      }
-    };
-  }, []);
-
-  // Reset scrollTop when search or filters change
+  // Automatic smooth incremental pagination as user scrolls down (zero nested scroll traps)
   useEffect(() => {
-    setScrollTop(0);
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = 0;
-    }
-  }, [searchQuery, typeFilter, walletFilter, currencyFilter]);
+    if (!hasMore || typeof IntersectionObserver === 'undefined') return;
+    const sentinel = loadMoreTriggerRef.current;
+    if (!sentinel) return;
 
-  const closeReceiptViewer = () => {
-    if (viewingReceipt && viewingReceipt.startsWith('blob:')) {
-      URL.revokeObjectURL(viewingReceipt);
-    }
-    setViewingReceipt(null);
-  };
-
-  const renderTransactionItem = (tx: Transaction, isVirtualized: boolean = false) => {
-    const category = categories.find(c => c.id === tx.categoryId);
-    const wallet = wallets.find(w => w.id === tx.walletId);
-    const destWallet = wallets.find(w => w.id === tx.destinationWalletId);
-
-    const isIncome = tx.type === 'income';
-    const isTransfer = tx.type === 'transfer';
-    const isAdjustment = tx.type === 'adjustment';
-
-    // Exact transaction currency details
-    const txCurrencyCode = tx.currency || wallet?.currencyCode || currentCurrencyCode;
-    const txCurrencyObj =
-      currencies.find(c => c.code === txCurrencyCode) ||
-      DEFAULT_CURRENCIES.find(c => c.code === txCurrencyCode);
-    const txLoc = getLocalizedCurrency(txCurrencyCode, txCurrencyObj?.name, txCurrencyObj?.symbol, language);
-    const txSymbol = txLoc.symbol;
-    const txCurrencyName = txLoc.name;
-
-    // Converted amount calculation for Base Currency
-    const isDiffCurrency = txCurrencyCode !== currentCurrencyCode;
-    const baseLoc = getLocalizedCurrency(currentCurrencyCode, undefined, currencySymbol, language);
-    const resolvedBaseSymbol = baseLoc.symbol;
-    const convertedAmount =
-      isDiffCurrency && !isTransfer
-        ? convertCurrency(tx.amount, txCurrencyCode, currentCurrencyCode, exchangeRates)
-        : null;
-
-    // Cross-Currency deduction relative to the specific Wallet's Primary Currency
-    const isDiffFromWallet = Boolean(wallet && txCurrencyCode !== wallet.currencyCode && !isTransfer);
-    const walletCurrencyCode = wallet?.currencyCode || currentCurrencyCode;
-    const walletLoc = getLocalizedCurrency(walletCurrencyCode, undefined, undefined, language);
-    const walletSymbol = walletLoc.symbol;
-    const amountInWallet = isDiffFromWallet
-      ? (tx.convertedAmountInWalletCurrency || convertCurrency(tx.amount, txCurrencyCode, walletCurrencyCode, exchangeRates))
-      : null;
-    const exchangeRateToWallet = isDiffFromWallet
-      ? (tx.exchangeRateUsed || convertCurrency(1, txCurrencyCode, walletCurrencyCode, exchangeRates))
-      : null;
-
-    return (
-      <div
-        key={tx.id}
-        className="w-full"
-        style={isVirtualized ? { minHeight: `${ROW_HEIGHT - 6}px` } : undefined}
-      >
-        <SwipeableRow
-          id={tx.id}
-          onEdit={() => onEdit(tx)}
-          onDelete={() => onDelete(tx.id)}
-          onClick={() => onEdit(tx)}
-          editLabel={language === 'en' ? 'Edit' : 'تعديل'}
-          deleteLabel={language === 'en' ? 'Delete' : 'حذف'}
-          className="w-full rounded-2xl sm:rounded-3xl shadow-xs"
-        >
-          <div
-            className="group bg-[#11161C] p-3 sm:p-4 rounded-2xl sm:rounded-3xl shadow-sm border border-white/5 flex items-center justify-between hover:border-[#D9B978]/30 hover:bg-[#151C24] transition-colors duration-200 gap-2.5 cursor-pointer min-h-[76px] relative overflow-hidden"
-            title={language === 'en' ? 'Swipe right to delete, left to edit, or tap for details' : 'اسحب لليمين للحذف، لليسار للتعديل، أو انقر للتفاصيل'}
-          >
-            {/* Left / Primary Info */}
-            <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
-              <div
-                className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center transition-all group-hover:scale-105 shrink-0 shadow-sm"
-                style={{
-                  backgroundColor: isTransfer
-                    ? 'rgba(117, 155, 200, 0.15)'
-                    : isAdjustment
-                    ? 'rgba(217, 185, 120, 0.15)'
-                    : `${category?.color || '#D9B978'}20`,
-                  color: isTransfer
-                    ? '#759BC8'
-                    : isAdjustment
-                    ? '#D9B978'
-                    : category?.color || '#D9B978',
-                }}
-              >
-                {isTransfer ? (
-                  <ArrowLeftRight size={20} />
-                ) : isAdjustment ? (
-                  <SlidersHorizontal size={20} />
-                ) : (
-                  getIcon(category?.icon || 'CreditCard', 20)
-                )}
-              </div>
-
-              <div className="space-y-1 min-w-0 flex-1 text-right">
-                {/* Title & Note */}
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-bold text-xs sm:text-sm text-[#F4F1EA] tracking-tight truncate max-w-[165px] sm:max-w-[240px]">
-                    {isTransfer
-                      ? `تحويل: ${wallet?.name || 'محفظة'} ➔ ${destWallet?.name || 'محفظة'}`
-                      : isAdjustment
-                      ? 'تسوية / تعديل رصيد'
-                      : category?.name || 'غير مصنف'}
-                  </span>
-                  {tx.note && (
-                    <span className="text-[11px] text-slate-400 font-normal truncate max-w-[135px] sm:max-w-[200px]">
-                      — {tx.note}
-                    </span>
-                  )}
-                  {tx.receipt && (
-                    <button
-                      type="button"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        if (tx.receipt) {
-                          const url = await loadReceiptDataUrl(tx.receipt);
-                          setViewingReceipt(url || null);
-                        }
-                      }}
-                      className="text-[#D9B978] hover:text-[#D9B978]/80 p-1 min-w-[28px] min-h-[28px] inline-flex items-center justify-center"
-                      title="عرض الفاتورة المرفقة"
-                    >
-                      <Paperclip size={13} />
-                    </button>
-                  )}
-                </div>
-
-                {/* Clean Unboxed Metadata Line with Typographic Separators */}
-                <div className="flex items-center gap-1.5 text-[10.5px] sm:text-[11px] text-slate-400 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-300 truncate max-w-[115px]">
-                    <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: wallet?.color || '#8EB9A7' }}
-                    />
-                    <span className="truncate">{wallet?.name || 'المحفظة العامة'}</span>
-                  </span>
-
-                  <span aria-hidden="true" className="text-slate-600">·</span>
-
-                  <span className="font-mono font-semibold text-[#D9B978]/90" title={txCurrencyName}>
-                    {txCurrencyCode}
-                  </span>
-
-                  <span aria-hidden="true" className="text-slate-600">·</span>
-
-                  <span className="font-numeric text-slate-400">
-                    {tx.date}
-                  </span>
-
-                  {tx.receipt && (
-                    <>
-                      <span aria-hidden="true" className="text-slate-600">·</span>
-                      <span className="text-[#D9B978] inline-flex items-center gap-0.5 font-medium">
-                        <Paperclip size={10} /> مرفق
-                      </span>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Right / Financial Info */}
-            <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-              <div className="text-left flex flex-col items-end font-numeric tabular-nums">
-                <p
-                  className={`font-bold text-sm sm:text-base tracking-tight dir-ltr ${
-                    isTransfer
-                      ? 'text-[#759BC8]'
-                      : isIncome
-                      ? 'text-[#8EB9A7]'
-                      : 'text-[#C98387]'
-                  }`}
-                >
-                  {isTransfer ? '↔ ' : isIncome ? '+' : '-'}
-                  {Math.abs(tx.amount).toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                  <span className="text-[11px] font-normal text-slate-300 ms-1">{txSymbol}</span>
-                </p>
-
-                {isDiffFromWallet && amountInWallet !== null && (
-                  <span className="text-[10px] font-medium text-[#D9B978]/90 dir-ltr text-right flex items-center gap-1 mt-0.5">
-                    <span>المخصوم: {amountInWallet.toLocaleString('en-US', { maximumFractionDigits: 1 })} {walletSymbol}</span>
-                  </span>
-                )}
-
-                {isDiffCurrency && convertedAmount !== null && (
-                  <span className="text-[10px] font-normal text-slate-400 dir-ltr">
-                    ≈ {Math.round(convertedAmount).toLocaleString()} {resolvedBaseSymbol}
-                  </span>
-                )}
-              </div>
-
-              {/* Subtle Swipe Edge Affordance */}
-              <div 
-                className="hidden sm:flex flex-col items-center justify-center gap-1 opacity-25 group-hover:opacity-75 transition-opacity ps-1 shrink-0 select-none"
-                aria-hidden="true"
-                title={language === 'en' ? 'Swipeable row' : 'قابلة للسحب'}
-              >
-                <div className="w-1 h-3.5 rounded-full bg-slate-500/80" />
-              </div>
-            </div>
-          </div>
-        </SwipeableRow>
-      </div>
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => Math.min(totalCount, prev + PAGE_SIZE));
+        }
+      },
+      { rootMargin: '240px 0px' }
     );
-  };
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, totalCount]);
+
+  const baseLocSymbol = useMemo(() => {
+    return getLocalizedCurrency(currentCurrencyCode, undefined, currencySymbol, language).symbol;
+  }, [currentCurrencyCode, currencySymbol, language]);
+
+  const closeReceiptViewer = useCallback(() => {
+    setViewingReceipt((prev) => {
+      if (prev && prev.startsWith('blob:')) {
+        URL.revokeObjectURL(prev);
+      }
+      return null;
+    });
+  }, []);
 
   if (transactions.length === 0) {
     return (
@@ -397,7 +191,9 @@ const TransactionList: React.FC<TransactionListProps> = ({
         <div className="bg-[#11161C] w-16 h-16 sm:w-20 sm:h-20 rounded-3xl flex items-center justify-center mx-auto mb-4 border border-white/5">
           <WalletIcon className="text-slate-500" size={30} />
         </div>
-        <p className="text-slate-400 text-xs sm:text-sm font-medium">لا توجد أي معاملات مسجلة بعد</p>
+        <p className="text-slate-400 text-xs sm:text-sm font-medium">
+          {language === 'en' ? 'No transactions recorded yet' : 'لا توجد أي معاملات مسجلة بعد'}
+        </p>
       </div>
     );
   }
@@ -406,7 +202,7 @@ const TransactionList: React.FC<TransactionListProps> = ({
     <div className="space-y-3.5">
       {/* Search Bar & Instant Filter Controls */}
       {showFilters && (
-        <div className="space-y-3 bg-[#11161C] p-3.5 sm:p-4 rounded-3xl border border-white/10 shadow-lg transition-all">
+        <div className="space-y-3 bg-[#11161C] p-3.5 sm:p-4 rounded-3xl border border-white/10 shadow-lg">
           {/* Live Search Field */}
           <div className="relative flex items-center">
             <Search size={15} className="absolute right-3.5 text-slate-400 pointer-events-none" />
@@ -414,7 +210,11 @@ const TransactionList: React.FC<TransactionListProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="البحث في الوصف، التصنيف، المحفظة، أو التاريخ..."
+              placeholder={
+                language === 'en'
+                  ? 'Search description, category, wallet, or date...'
+                  : 'البحث في الوصف، التصنيف، المحفظة، أو التاريخ...'
+              }
               className="w-full bg-[#0A0D10] border border-white/10 rounded-2xl py-2.5 pr-10 pl-9 text-xs font-medium text-[#F4F1EA] placeholder:text-slate-500 focus:border-[#D9B978]/50 outline-none transition-colors text-right min-h-[44px]"
             />
             {searchQuery && (
@@ -431,16 +231,16 @@ const TransactionList: React.FC<TransactionListProps> = ({
           {/* Type Filter Buttons */}
           <div className="grid grid-cols-4 bg-[#0A0D10] p-1 rounded-2xl border border-white/5 gap-1">
             {[
-              { id: 'all', label: 'الكل' },
-              { id: 'expense', label: 'المصاريف' },
-              { id: 'income', label: 'الواردات' },
-              { id: 'transfer', label: 'التحويلات' },
+              { id: 'all', label: language === 'en' ? 'All' : 'الكل' },
+              { id: 'expense', label: language === 'en' ? 'Expense' : 'المصاريف' },
+              { id: 'income', label: language === 'en' ? 'Income' : 'الواردات' },
+              { id: 'transfer', label: language === 'en' ? 'Transfer' : 'التحويلات' },
             ].map((item) => (
               <button
                 type="button"
                 key={item.id}
                 onClick={() => setTypeFilter(item.id as any)}
-                className={`py-2.5 rounded-xl text-xs font-bold tracking-wide transition-all active:scale-95 min-h-[40px] ${
+                className={`py-2.5 rounded-xl text-xs font-bold tracking-wide transition-colors active:scale-95 min-h-[40px] ${
                   typeFilter === item.id
                     ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
                     : 'text-slate-400 hover:text-white'
@@ -453,7 +253,6 @@ const TransactionList: React.FC<TransactionListProps> = ({
 
           {/* Quick Wallet & Currency Filters */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
-            {/* Wallet Selector */}
             <div className="flex items-center gap-2 bg-[#0A0D10] px-3 py-2 rounded-xl border border-white/5 min-h-[42px]">
               <WalletIcon size={14} className="text-[#D9B978] shrink-0" />
               <div className="flex-1 min-w-0">
@@ -467,18 +266,17 @@ const TransactionList: React.FC<TransactionListProps> = ({
                   className="w-full bg-transparent text-[#F4F1EA] text-xs font-medium outline-none cursor-pointer truncate text-right"
                 >
                   <option value="all" className="bg-[#11161C] text-white">
-                    كافة المحافظ ({wallets.length})
+                    {language === 'en' ? `All Wallets (${wallets.length})` : `كافة المحافظ (${wallets.length})`}
                   </option>
-                  {wallets.map(w => (
+                  {wallets.map((w) => (
                     <option key={w.id} value={w.id} className="bg-[#11161C] text-white">
-                      محفظة: {w.name} ({w.currencyCode})
+                      {w.name} ({w.currencyCode})
                     </option>
                   ))}
                 </select>
               </div>
             </div>
 
-            {/* Currency Selector */}
             <div className="flex items-center gap-2 bg-[#0A0D10] px-3 py-2 rounded-xl border border-white/5 min-h-[42px]">
               <Coins size={14} className="text-[#D9B978] shrink-0" />
               <div className="flex-1 min-w-0">
@@ -488,15 +286,13 @@ const TransactionList: React.FC<TransactionListProps> = ({
                   className="w-full bg-transparent text-[#F4F1EA] text-xs font-medium outline-none cursor-pointer truncate text-right"
                 >
                   <option value="all" className="bg-[#11161C] text-white">
-                    كافة العملات المسجلة
+                    {language === 'en' ? 'All Currencies' : 'كافة العملات المسجلة'}
                   </option>
-                  {uniqueCurrenciesInTx.map(code => {
-                    const cObj =
-                      currencies.find(c => c.code === code) ||
-                      DEFAULT_CURRENCIES.find(c => c.code === code);
+                  {uniqueCurrenciesInTx.map((code) => {
+                    const cObj = currencyMap.get(code);
                     return (
                       <option key={code} value={code} className="bg-[#11161C] text-white">
-                        عملة: {cObj?.name || code} ({code})
+                        {cObj?.name || code} ({code})
                       </option>
                     );
                   })}
@@ -505,10 +301,10 @@ const TransactionList: React.FC<TransactionListProps> = ({
             </div>
           </div>
 
-          {/* Active filter count status */}
           <div className="flex items-center justify-between text-[11px] text-slate-400 px-1 pt-1 font-medium">
             <span>
-              العمليات المطابقة: <strong className="text-[#D9B978] font-bold font-numeric">{sortedTransactions.length}</strong>
+              {language === 'en' ? 'Matching entries:' : 'العمليات المطابقة:'}{' '}
+              <strong className="text-[#D9B978] font-bold font-numeric">{totalCount}</strong>
             </span>
             {(typeFilter !== 'all' || walletFilter !== 'all' || currencyFilter !== 'all' || searchQuery) && (
               <button
@@ -518,10 +314,11 @@ const TransactionList: React.FC<TransactionListProps> = ({
                   setWalletFilter('all');
                   setCurrencyFilter('all');
                   setSearchQuery('');
+                  onWalletFilterChange?.(null);
                 }}
                 className="text-[#D9B978] hover:underline font-bold cursor-pointer py-1 px-2"
               >
-                إعادة ضبط الفلاتر
+                {language === 'en' ? 'Reset filters' : 'إعادة ضبط الفلاتر'}
               </button>
             )}
           </div>
@@ -530,7 +327,7 @@ const TransactionList: React.FC<TransactionListProps> = ({
 
       {/* Clean Minimalist Swipe Hint */}
       {totalCount > 0 && (
-        <div className="flex items-center justify-between px-3 py-1.5 text-[11px] text-slate-400 select-none">
+        <div className="flex items-center justify-between px-3 py-1 text-[11px] text-slate-400 select-none">
           <div className="flex items-center gap-2">
             <span>{language === 'en' ? 'Swipe row:' : 'اسحب الصف:'}</span>
             <span className="text-rose-400/90 font-medium">{language === 'en' ? 'Right to delete' : 'لليمين للحذف'}</span>
@@ -543,58 +340,219 @@ const TransactionList: React.FC<TransactionListProps> = ({
         </div>
       )}
 
-      {/* Transaction Cards List with True Virtualization */}
-      <div
-        ref={scrollContainerRef}
-        onScroll={isLargeDataset ? handleScroll : undefined}
-        className="space-y-2.5 overflow-y-auto relative pr-1 custom-scrollbar pb-16 overscroll-contain"
-      >
+      {/* Progressive Transaction List (No Nested Scroll Trap) */}
+      <div className="space-y-2.5 pb-8">
         {totalCount === 0 ? (
           <div className="text-center py-10 bg-[#11161C]/60 rounded-2xl border border-white/5">
-            <p className="text-xs text-slate-400 font-bold">لا توجد عمليات تطابق معايير التصفية المختارة.</p>
-          </div>
-        ) : !isLargeDataset ? (
-          <div className="space-y-2.5">
-            {sortedTransactions.map((tx) => renderTransactionItem(tx, false))}
+            <p className="text-xs text-slate-400 font-bold">
+              {language === 'en' ? 'No matching transactions found.' : 'لا توجد عمليات تطابق معايير التصفية المختارة.'}
+            </p>
           </div>
         ) : (
-          <div style={{ height: `${totalCount * ROW_HEIGHT}px`, position: 'relative' }}>
-            <div style={{ transform: `translateY(${startIndex * ROW_HEIGHT}px)`, position: 'absolute', top: 0, left: 0, right: 0 }} className="space-y-2.5">
-              {visibleSlice.map((tx) => renderTransactionItem(tx, true))}
-            </div>
-          </div>
+          <>
+            {visibleItems.map((tx) => {
+              const category = categoryMap.get(tx.categoryId);
+              const wallet = tx.walletId ? walletMap.get(tx.walletId) : undefined;
+              const destWallet = tx.destinationWalletId ? walletMap.get(tx.destinationWalletId) : undefined;
+
+              const isIncome = tx.type === 'income';
+              const isTransfer = tx.type === 'transfer';
+              const isAdjustment = tx.type === 'adjustment';
+
+              const txCurrencyCode = tx.currency || wallet?.currencyCode || currentCurrencyCode;
+              const txCurrencyObj = currencyMap.get(txCurrencyCode);
+              const txLoc = getLocalizedCurrency(txCurrencyCode, txCurrencyObj?.name, txCurrencyObj?.symbol, language);
+
+              const isDiffCurrency = txCurrencyCode !== currentCurrencyCode;
+              const convertedAmount =
+                isDiffCurrency && !isTransfer
+                  ? convertCurrency(tx.amount, txCurrencyCode, currentCurrencyCode, exchangeRates)
+                  : null;
+
+              const isDiffFromWallet = Boolean(wallet && txCurrencyCode !== wallet.currencyCode && !isTransfer);
+              const walletCurrencyCode = wallet?.currencyCode || currentCurrencyCode;
+              const walletSymbol = isDiffFromWallet
+                ? getLocalizedCurrency(walletCurrencyCode, undefined, undefined, language).symbol
+                : '';
+              const amountInWallet = isDiffFromWallet
+                ? (tx.convertedAmountInWalletCurrency || convertCurrency(tx.amount, txCurrencyCode, walletCurrencyCode, exchangeRates))
+                : null;
+
+              return (
+                <SwipeableRow
+                  key={tx.id}
+                  id={tx.id}
+                  onEdit={() => onEdit(tx)}
+                  onDelete={() => onDelete(tx.id)}
+                  onClick={() => onEdit(tx)}
+                  editLabel={language === 'en' ? 'Edit' : 'تعديل'}
+                  deleteLabel={language === 'en' ? 'Delete' : 'حذف'}
+                  className="w-full rounded-2xl sm:rounded-3xl"
+                >
+                  <div
+                    className="group bg-[#11161C] p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-white/5 flex items-center justify-between hover:border-[#D9B978]/30 hover:bg-[#151C24] transition-colors duration-150 gap-2.5 cursor-pointer min-h-[76px] relative overflow-hidden"
+                  >
+                    {/* Left / Primary Info */}
+                    <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
+                      <div
+                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center shrink-0"
+                        style={{
+                          backgroundColor: isTransfer
+                            ? 'rgba(117, 155, 200, 0.15)'
+                            : isAdjustment
+                            ? 'rgba(217, 185, 120, 0.15)'
+                            : `${category?.color || '#D9B978'}20`,
+                          color: isTransfer
+                            ? '#759BC8'
+                            : isAdjustment
+                            ? '#D9B978'
+                            : category?.color || '#D9B978',
+                        }}
+                      >
+                        {isTransfer ? (
+                          <ArrowLeftRight size={19} />
+                        ) : isAdjustment ? (
+                          <SlidersHorizontal size={19} />
+                        ) : (
+                          getIcon(category?.icon || 'CreditCard', 19)
+                        )}
+                      </div>
+
+                      <div className="space-y-1 min-w-0 flex-1 text-right">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-xs sm:text-sm text-[#F4F1EA] tracking-tight truncate max-w-[165px] sm:max-w-[240px]">
+                            {isTransfer
+                              ? `تحويل: ${wallet?.name || 'محفظة'} ➔ ${destWallet?.name || 'محفظة'}`
+                              : isAdjustment
+                              ? 'تسوية / تعديل رصيد'
+                              : category?.name || 'غير مصنف'}
+                          </span>
+                          {tx.note && (
+                            <span className="text-[11px] text-slate-400 font-normal truncate max-w-[135px] sm:max-w-[200px]">
+                              — {tx.note}
+                            </span>
+                          )}
+                          {tx.receipt && (
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                if (tx.receipt) {
+                                  const url = await loadReceiptDataUrl(tx.receipt);
+                                  setViewingReceipt(url || null);
+                                }
+                              }}
+                              className="text-[#D9B978] hover:text-[#D9B978]/80 p-1 min-w-[28px] min-h-[28px] inline-flex items-center justify-center"
+                              title="عرض الفاتورة المرفقة"
+                            >
+                              <Paperclip size={13} />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 text-[10.5px] sm:text-[11px] text-slate-400 flex-wrap">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-slate-300 truncate max-w-[115px]">
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: wallet?.color || '#8EB9A7' }}
+                            />
+                            <span className="truncate">{wallet?.name || 'المحفظة العامة'}</span>
+                          </span>
+
+                          <span aria-hidden="true" className="text-slate-600">·</span>
+
+                          <span className="font-mono font-semibold text-[#D9B978]/90" title={txLoc.name}>
+                            {txCurrencyCode}
+                          </span>
+
+                          <span aria-hidden="true" className="text-slate-600">·</span>
+
+                          <span className="font-numeric text-slate-400">{tx.date}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right / Financial Info */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-left flex flex-col items-end font-numeric tabular-nums">
+                        <p
+                          className={`font-bold text-sm sm:text-base tracking-tight dir-ltr ${
+                            isTransfer
+                              ? 'text-[#759BC8]'
+                              : isIncome
+                              ? 'text-[#8EB9A7]'
+                              : 'text-[#C98387]'
+                          }`}
+                        >
+                          {isTransfer ? '↔ ' : isIncome ? '+' : '-'}
+                          {Math.abs(tx.amount).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          <span className="text-[11px] font-normal text-slate-300 ms-1">{txLoc.symbol}</span>
+                        </p>
+
+                        {isDiffFromWallet && amountInWallet !== null && (
+                          <span className="text-[10px] font-medium text-[#D9B978]/90 dir-ltr text-right mt-0.5">
+                            المخصوم: {amountInWallet.toLocaleString('en-US', { maximumFractionDigits: 1 })} {walletSymbol}
+                          </span>
+                        )}
+
+                        {isDiffCurrency && convertedAmount !== null && (
+                          <span className="text-[10px] font-normal text-slate-400 dir-ltr">
+                            ≈ {Math.round(convertedAmount).toLocaleString()} {baseLocSymbol}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </SwipeableRow>
+              );
+            })}
+
+            {hasMore && (
+              <div ref={loadMoreTriggerRef} className="pt-2 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => Math.min(totalCount, prev + PAGE_SIZE))}
+                  className="px-5 py-2.5 rounded-2xl bg-[#141B24] hover:bg-[#1C2633] border border-white/10 text-xs font-bold text-[#D9B978] flex items-center gap-2 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <ChevronDown size={15} />
+                  <span>
+                    {language === 'en'
+                      ? `Load more (${totalCount - visibleCount} remaining)`
+                      : `عرض المزيد (متبقي ${totalCount - visibleCount} عملية)`}
+                  </span>
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
       {/* Full-size receipt viewer */}
-      <AnimatePresence>
-        {viewingReceipt && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/95 z-[300] flex flex-col items-center justify-center p-4"
-          >
-            <div className="flex justify-between items-center w-full max-w-lg mb-3">
-              <span className="text-xs font-bold text-[#D9B978] flex items-center gap-1.5">
-                <Paperclip size={14} /> الفاتورة / السند المرفق
-              </span>
-              <button
-                type="button"
-                onClick={closeReceiptViewer}
-                className="p-2 bg-white/10 hover:bg-white/20 rounded-full text-white cursor-pointer"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <img
-              src={viewingReceipt}
-              alt="Receipt Attachment"
-              className="max-h-[80vh] max-w-full rounded-2xl object-contain shadow-2xl border border-white/10"
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {viewingReceipt && (
+        <div
+          className="fixed inset-0 bg-black/92 z-[300] flex flex-col items-center justify-center p-4"
+          onClick={closeReceiptViewer}
+        >
+          <div className="flex justify-between items-center w-full max-w-lg mb-3" onClick={(e) => e.stopPropagation()}>
+            <span className="text-xs font-bold text-[#D9B978] flex items-center gap-1.5">
+              <Paperclip size={14} /> الفاتورة / السند المرفق
+            </span>
+            <button
+              type="button"
+              onClick={closeReceiptViewer}
+              className="p-2 bg-white/10 hover:bg-white/20 rounded-full text-white cursor-pointer"
+            >
+              <X size={20} />
+            </button>
+          </div>
+          <img
+            src={viewingReceipt}
+            alt="Receipt Attachment"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[80vh] max-w-full rounded-2xl object-contain shadow-2xl border border-white/10"
+          />
+        </div>
+      )}
     </div>
   );
 };
