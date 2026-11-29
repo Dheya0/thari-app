@@ -1,5 +1,22 @@
-﻿node_modules/
+node_modules/
 dist/
 .idea/
 .env
 *.log
+
+# ملفات النظام والمحررات
+.DS_Store
+Thumbs.db
+.vscode/
+*.tsbuildinfo
+
+# إخراجات الاختبار والتغطية
+coverage/
+
+# مفاتيح التوقيع وملفات البيئة الحساسة (لا تُرفع أبداً)
+*.jks
+*.keystore
+*.p8
+*.p12
+.env.*
+!.env.example
