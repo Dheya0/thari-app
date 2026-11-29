@@ -113,7 +113,12 @@ async function startServer() {
           return res.status(500).send('Error loading app');
         }
         const nonce = res.locals.cspNonce || '';
-        const injectedHtml = htmlData.replace(/%CSP_NONCE%/g, nonce);
+        // الاستبدال + حقن nonce في وسوم script/style التي لم تحصل عليه بعد
+        // (مهم بعد أن يزيل postbuild العنصر النائب من النسخة المبنية للنشر الثابت)
+        const injectedHtml = htmlData
+          .replace(/%CSP_NONCE%/g, nonce)
+          .replace(/<script\b(?![^>]*\bnonce=)/gi, `<script nonce="${nonce}"`)
+          .replace(/<style\b(?![^>]*\bnonce=)/gi, `<style nonce="${nonce}"`);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
         res.send(injectedHtml);
