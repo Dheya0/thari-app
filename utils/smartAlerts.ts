@@ -1,5 +1,6 @@
 import { Budget, Transaction, Debt, Wallet, Category, Currency } from '../types';
 import { convertCurrency } from '../constants';
+import { formatLocalDateOnly } from './formatters';
 
 export interface SmartAlertItem {
   id: string;
@@ -106,17 +107,20 @@ export function computeSmartAlerts(
   }
 
   // 2. Debts Due Dates & Overdue Alerts
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayMs = today.getTime();
+  // Timezone-safe date-only math: parse YYYY-MM-DD as UTC and diff in whole days.
+  // new Date('YYYY-MM-DD') UTC parsing combined with setHours(0,0,0,0) local shifts
+  // the due date a full day at extreme UTC offsets (e.g. UTC-11 / UTC+14).
+  const dateOnlyToUtcMs = (dateStr: string): number => {
+    const [y, m, d] = (dateStr || '').split('-').map(Number);
+    return Date.UTC(y || 1970, (m || 1) - 1, d || 1);
+  };
+  const todayMs = dateOnlyToUtcMs(formatLocalDateOnly(new Date()));
 
   for (let i = 0; i < debts.length; i++) {
     const d = debts[i];
     if (d.isPaid || !d.dueDate) continue;
 
-    const due = new Date(d.dueDate);
-    due.setHours(0, 0, 0, 0);
-    const diffDays = Math.ceil((due.getTime() - todayMs) / 86400000);
+    const diffDays = Math.round((dateOnlyToUtcMs(d.dueDate) - todayMs) / 86400000);
     const isToMe = d.type === 'to_me';
     const debtId = `debt-${d.id}`;
     const remaining = Math.round((d.amount || d.originalAmount || 0) - (d.paidAmount || 0));

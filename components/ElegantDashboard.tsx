@@ -29,6 +29,8 @@ import { getTranslation, getLocalizedCurrency } from '../utils/translations';
 import { SwipeableRow } from './SwipeableRow';
 import { formatFinancialNumber } from '../utils/formatters';
 import { safeAdd, safeSub } from '../utils/mathPrecision';
+import { deriveFinancialInsights } from '../utils/insights';
+import { FinancialInsights } from './FinancialInsights';
 import { NativeHaptics } from '../services/nativeServices';
 
 export { formatFinancialNumber };
@@ -199,6 +201,66 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
       name: loc.name || selectedWallet.currencyCode
     };
   }, [selectedWallet, currencies, currency, lang]);
+
+  // ── Rule-based financial insights (deterministic, no AI calls) ──
+  const financialInsights = useMemo(() => {
+    const now = new Date();
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const prevAnchor = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevPrefix = `${prevAnchor.getFullYear()}-${String(prevAnchor.getMonth() + 1).padStart(2, '0')}`;
+    const displayCode = selectedWallet ? selectedWalletCurrencyObj.code : currency.code;
+    const displaySymbol = selectedWallet ? selectedWalletCurrencyObj.symbol : currency.symbol;
+
+    let currentMonthIncome = 0;
+    let currentMonthExpense = 0;
+    let prevMonthNet = 0;
+    let hasPrevData = false;
+    const categorySpend = new Map<string, number>();
+
+    (transactions || []).forEach(tx => {
+      if (tx.isDeleted || tx.isFinancing) return;
+      const raw = Number(tx.amount) || 0;
+      if (raw <= 0) return;
+      const txCurr = tx.currency || currency.code;
+      const amtInDisplay = convertCurrency(raw, txCurr, displayCode, exchangeRates);
+      const dateStr = (tx.date || '').slice(0, 10);
+
+      if (dateStr.startsWith(monthPrefix)) {
+        if (tx.type === 'income') currentMonthIncome = safeAdd(currentMonthIncome, amtInDisplay);
+        else if (tx.type === 'expense' || tx.type === 'transfer_to_goal') {
+          currentMonthExpense = safeAdd(currentMonthExpense, amtInDisplay);
+          if (tx.categoryId) {
+            categorySpend.set(tx.categoryId, safeAdd(categorySpend.get(tx.categoryId) || 0, amtInDisplay));
+          }
+        }
+      } else if (dateStr.startsWith(prevPrefix)) {
+        hasPrevData = true;
+        if (tx.type === 'income') prevMonthNet = safeAdd(prevMonthNet, amtInDisplay);
+        else if (tx.type === 'expense' || tx.type === 'transfer_to_goal') prevMonthNet = safeSub(prevMonthNet, amtInDisplay);
+      }
+    });
+
+    let topCategory: { name: string; amount: number } | null = null;
+    let topAmount = 0;
+    categorySpend.forEach((amount, catId) => {
+      if (amount > topAmount) {
+        topAmount = amount;
+        const cat = (categories || []).find(c => c.id === catId);
+        topCategory = cat ? { name: cat.name, amount } : null;
+      }
+    });
+
+    return deriveFinancialInsights({
+      language: lang,
+      currencySymbol: displaySymbol,
+      monthlyIncome: currentMonthIncome,
+      monthlyExpense: currentMonthExpense,
+      previousMonthNet: prevMonthNet,
+      hasPreviousMonthData: hasPrevData,
+      topExpenseCategory: topCategory,
+      maxInsights: 3,
+    });
+  }, [transactions, categories, currency, selectedWallet, selectedWalletCurrencyObj, exchangeRates, lang]);
 
   const selectedWalletBalanceInBase = useMemo(() => {
     if (!selectedWallet) return 0;
@@ -887,6 +949,8 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
             </div>
           </div>
         </div>
+
+        <FinancialInsights insights={financialInsights} language={lang} />
       </section>
 
       {/* ─────────────────────────────────────────────────────────────

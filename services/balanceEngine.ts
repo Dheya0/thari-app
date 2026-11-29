@@ -7,6 +7,7 @@
 import { Transaction, Wallet, Currency, Debt } from '../types';
 import { convertCurrency, DEFAULT_EXCHANGE_RATES } from '../constants';
 import { safeAdd, safeSub, safeMul, safeDiv, roundToCurrency } from '../utils/mathPrecision';
+import { formatLocalDateOnly } from '../utils/formatters';
 import { generateCoreLedger, calculateLedgerBalances, resolveHistoricalConversion } from './coreLedger';
 export * from './coreLedger';
 
@@ -73,6 +74,14 @@ export function calculateDateBasedGrowth(
   const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const prevMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
 
+  // Date-only string boundaries (YYYY-MM-DD). Comparing tx.date strings avoids
+  // new Date('YYYY-MM-DD') UTC-parsing rollover at extreme UTC offsets, and honors
+  // the same local-date convention used everywhere else in the app.
+  const currentMonthStartStr = formatLocalDateOnly(currentMonthStart);
+  const prevMonthStartStr = formatLocalDateOnly(prevMonthStart);
+  const prevMonthEndStr = formatLocalDateOnly(prevMonthEnd);
+  const todayStr = formatLocalDateOnly(now);
+
   let currentMonthIncome = 0;
   let currentMonthExpense = 0;
   let prevMonthIncome = 0;
@@ -85,12 +94,12 @@ export function calculateDateBasedGrowth(
     const amount = Math.abs(rawAmount);
     const txCurr = tx.currency || baseCurrencyCode;
     const inBase = convertCurrency(amount, txCurr, baseCurrencyCode, exchangeRates);
-    const txDate = new Date(tx.date);
+    const txDateStr = (tx.date || '').slice(0, 10);
 
-    if (txDate >= currentMonthStart && txDate <= now) {
+    if (txDateStr >= currentMonthStartStr && txDateStr <= todayStr) {
       if (tx.type === 'income') currentMonthIncome += inBase;
       else if (tx.type === 'expense') currentMonthExpense += inBase;
-    } else if (txDate >= prevMonthStart && txDate <= prevMonthEnd) {
+    } else if (txDateStr >= prevMonthStartStr && txDateStr <= prevMonthEndStr) {
       if (tx.type === 'income') prevMonthIncome += inBase;
       else if (tx.type === 'expense') prevMonthExpense += inBase;
     }

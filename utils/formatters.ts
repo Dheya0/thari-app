@@ -179,7 +179,7 @@ export function formatFinancialNumber(num: number | string | undefined | null, u
     }
     if (safeNum >= 10_000) {
       const val = safeNum / 1_000;
-      return sign + (val % 1 === 0 ? val.toFixed(0) : val.toFixed(0)) + 'K';
+      return sign + (val % 1 === 0 ? val.toFixed(0) : val.toFixed(1)) + 'K';
     }
   }
 

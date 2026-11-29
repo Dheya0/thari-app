@@ -1077,7 +1077,7 @@ const App: React.FC = () => {
         const isDest = t.destinationWalletId === selectedWalletId;
         if (!isSource && !isDest) return;
 
-        if (t.type === 'income' && (isSource || isDest)) {
+        if (t.type === 'income' && isSource) {
           const txCurr = t.currency || targetCurrency;
           const inTarget = convertCurrency(amt, txCurr, targetCurrency, state.exchangeRates);
           income = safeAdd(income, inTarget);
@@ -1085,23 +1085,12 @@ const App: React.FC = () => {
           const txCurr = t.currency || targetCurrency;
           const inTarget = convertCurrency(amt, txCurr, targetCurrency, state.exchangeRates);
           expense = safeAdd(expense, inTarget);
-        } else if (t.type === 'transfer') {
-          if (isDest) {
-            // Transfer IN to this wallet
-            const destAmt = (t.destinationAmount !== undefined && t.destinationAmount !== null && Number(t.destinationAmount) > 0)
-              ? Number(t.destinationAmount)
-              : amt;
-            const destCurr = t.destinationCurrency || t.currency || targetCurrency;
-            const inTarget = convertCurrency(destAmt, destCurr, targetCurrency, state.exchangeRates);
-            income = safeAdd(income, inTarget);
-          }
-          if (isSource && !isDest) {
-            // Transfer OUT from this wallet
-            const txCurr = t.currency || targetCurrency;
-            const inTarget = convertCurrency(amt, txCurr, targetCurrency, state.exchangeRates);
-            expense = safeAdd(expense, inTarget);
-          }
         }
+        // Internal transfers (type === 'transfer') are deliberately excluded from
+        // income/expense in the wallet-filtered view as well. Moving money between
+        // your own wallets is not P&L — this keeps the summary semantically
+        // identical to the global view and the Core Ledger invariant
+        // (Transfers never count as income or expense).
       } else {
         // All wallets (global metrics in base currency)
         const txCurr = t.currency || state.currency.code;
@@ -2359,9 +2348,10 @@ const App: React.FC = () => {
                     onRemove={(id) => setState(p => ({ ...p, subscriptions: p.subscriptions.filter(s => s.id !== id) }))} 
                     onPaySubscription={handlePaySubscription}
                     onUpdateSubscription={handleUpdateSubscription}
-                    currencySymbol={localizedCurrency.symbol} 
-                    currencyCode={state.currency.code} 
-                    language={activeLanguage} 
+                    currencySymbol={localizedCurrency.symbol}
+                    currencyCode={state.currency.code}
+                    language={activeLanguage}
+                    exchangeRates={state.exchangeRates}
                   />
                 )}
                 {activeTab === 'zakat' && (

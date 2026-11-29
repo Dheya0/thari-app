@@ -13,7 +13,7 @@
  * 10. Multi-step Back Wizard Navigation Semantics
  */
 
-import { formatLocalDateOnly, normalizeDigits, sanitizeNumericInput, parseArabicNumber } from '../utils/formatters';
+import { formatLocalDateOnly, normalizeDigits, sanitizeNumericInput, parseArabicNumber, formatFinancialNumber } from '../utils/formatters';
 import { getDebtCalculations, getDebtRemaining } from '../utils/debtModel';
 import { processDueRecurringRules, calculateNextDate } from '../services/recurringService';
 import { safeAdd, safeSub, safeMul, safeDiv, roundToCurrency } from '../utils/mathPrecision';
@@ -22,7 +22,8 @@ import { resolveHistoricalConversion, generateCoreLedger, calculateLedgerBalance
 import { BackNavigationManager } from '../utils/backNavigation';
 import { Debt, RecurringRule, Transaction, AppState, Wallet } from '../types';
 import { validateAndInspectBackup, mergeRestoredState, runBackupServiceTests } from '../services/backupService';
-import { recordAuditLog, getAuditLogs, clearAuditLogs, calculateWalletBalances, calculateConsolidatedPosition } from '../services/balanceEngine';
+import { recordAuditLog, getAuditLogs, clearAuditLogs, calculateWalletBalances, calculateConsolidatedPosition, calculateDateBasedGrowth } from '../services/balanceEngine';
+import { deriveFinancialInsights } from '../utils/insights';
 import { buildExcelReportCSV } from '../services/reports/reportExportService';
 import { generateFinancialReportSync } from '../services/reports/reportService';
 import { saveSecureStateSync, loadSecureState } from '../utils/secureStorage';
@@ -841,6 +842,75 @@ console.log('\n--- Test Suite 14: Multi-Wallet Isolation, Currency Separation, &
   } catch (err: any) {
     console.error('Backup Service Verification Failed with error:', err);
     failedTests++;
+  }
+
+  // -------------------------------------------------------------
+  // Test Suite 14: Math & Logic Audit (Nov 2026 fixes)
+  // -------------------------------------------------------------
+  console.log('\n--- Test Suite 14: Math & Logic Audit (Nov 2026 fixes) ---');
+  {
+    // 14.1 — formatFinancialNumber K-branch keeps decimals (was toFixed(0) on both branches)
+    assert(formatFinancialNumber(12500, true) === '12.5K', `Compact K keeps decimals: 12500 -> "${formatFinancialNumber(12500, true)}" (expected 12.5K)`);
+    assert(formatFinancialNumber(1500000, true) === '1.5M', `Compact M keeps decimals: 1500000 -> "${formatFinancialNumber(1500000, true)}" (expected 1.5M)`);
+    assert(formatFinancialNumber(20000, true) === '20K', `Compact K integer stays clean: 20000 -> "${formatFinancialNumber(20000, true)}" (expected 20K)`);
+
+    // 14.2 — Ledger isBalanced validator actually detects unbalanced entries
+    const unbalancedEntry: any = {
+      id: 'entry-test-unbal',
+      eventId: 'ev-1',
+      eventType: 'expense',
+      date: '2026-11-01',
+      timestamp: '2026-11-01T12:00:00.000Z',
+      description: 'test unbalanced',
+      lines: [
+        { id: 'l1', accountId: 'acc-x', accountName: 'x', accountType: 'expense', debit: 100, credit: 0, currency: 'SAR', rateSnapshot: 1, amountInBaseCurrency: 100 },
+        { id: 'l2', accountId: 'acc-y', accountName: 'y', accountType: 'asset', debit: 0, credit: 40, currency: 'SAR', rateSnapshot: 1, amountInBaseCurrency: 40 },
+      ],
+    };
+    const balancedEntry: any = {
+      ...unbalancedEntry,
+      id: 'entry-test-bal',
+      lines: [
+        { ...unbalancedEntry.lines[0] },
+        { ...unbalancedEntry.lines[1], credit: 100, amountInBaseCurrency: 100 },
+      ],
+    };
+    const unbalSummary = calculateLedgerBalances([unbalancedEntry], [], [], 'SAR', DEFAULT_EXCHANGE_RATES);
+    const balSummary = calculateLedgerBalances([balancedEntry], [], [], 'SAR', DEFAULT_EXCHANGE_RATES);
+    assert(unbalSummary.isBalanced === false, `isBalanced detects a 60% unbalanced entry (was dead code before)`);
+    assert(balSummary.isBalanced === true, `isBalanced accepts a perfectly balanced entry`);
+
+    // 14.3 — calculateDateBasedGrowth: string-boundary month windows (UTC-rollover immune)
+    const now = new Date();
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const prevAnchor = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevPrefix = `${prevAnchor.getFullYear()}-${String(prevAnchor.getMonth() + 1).padStart(2, '0')}`;
+    const growthTxs: Transaction[] = [
+      { id: 'g-cur', walletId: 'w', type: 'income', amount: 1000, currency: 'SAR', categoryId: 'c', date: `${monthPrefix}-05`, note: 'cur', frequency: 'once' },
+      { id: 'g-prev', walletId: 'w', type: 'income', amount: 500, currency: 'SAR', categoryId: 'c', date: `${prevPrefix}-28`, note: 'prev', frequency: 'once' },
+    ];
+    const growth = calculateDateBasedGrowth(growthTxs, 'SAR', DEFAULT_EXCHANGE_RATES);
+    assert(growth.currentNet === 1000, `Growth engine counts current-month tx (got ${growth.currentNet}, expected 1000)`);
+    assert(growth.previousNet === 500, `Growth engine counts previous-month tx with string boundaries (got ${growth.previousNet}, expected 500)`);
+
+    // 14.4 — deriveFinancialInsights invariants
+    const sym = 'ر.س';
+    const insightsA = deriveFinancialInsights({ currencySymbol: sym, monthlyIncome: 10000, monthlyExpense: 5000, previousMonthNet: 0, hasPreviousMonthData: false, maxInsights: 3 });
+    assert(insightsA.some(i => i.id === 'savings-rate-high'), 'Insights: 50% savings rate produces positive insight');
+    const insightsB = deriveFinancialInsights({ currencySymbol: sym, monthlyIncome: 10000, monthlyExpense: 12000, previousMonthNet: 0, hasPreviousMonthData: false, maxInsights: 3 });
+    assert(insightsB.some(i => i.id === 'overspend' && i.severity === 'warning'), 'Insights: overspend produces warning insight');
+    const insightsC = deriveFinancialInsights({
+      currencySymbol: sym, monthlyIncome: 10000, monthlyExpense: 8500,
+      previousMonthNet: 5000, hasPreviousMonthData: true,
+      topExpenseCategory: { name: 'طعام', amount: 6000 }, maxInsights: 3,
+    });
+    assert(insightsC.some(i => i.id === 'savings-rate-low'), 'Insights: 15% savings rate produces neutral guidance');
+    assert(insightsC.some(i => i.id === 'category-concentration'), 'Insights: 75% category concentration detected');
+    assert(insightsC.length <= 3, `Insights: quiet-by-design cap of 3 (got ${insightsC.length})`);
+    const insightsD = deriveFinancialInsights({ currencySymbol: sym, monthlyIncome: 0, monthlyExpense: 0, previousMonthNet: 0, hasPreviousMonthData: false });
+    assert(insightsD.length === 0, 'Insights: empty state (no income) renders zero insights');
+    const insightsEn = deriveFinancialInsights({ language: 'en', currencySymbol: '$', monthlyIncome: 10000, monthlyExpense: 12000, previousMonthNet: 0, hasPreviousMonthData: false });
+    assert(insightsEn.some(i => i.textEn.length > 10 && !i.textEn.includes('معدل')), 'Insights: English text selected for en locale');
   }
 
   console.log('\n=============================================');

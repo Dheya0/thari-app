@@ -949,9 +949,15 @@ export function calculateLedgerBalances(
     const entryDebits = entry.lines.reduce((sum, l) => sum + l.debit, 0);
     const entryCredits = entry.lines.reduce((sum, l) => sum + l.credit, 0);
     if (Math.abs(entryDebits - entryCredits) > 0.01) {
-      // In multi-currency legs, base currency equality is checked
-      const baseDebits = entry.lines.reduce((sum, l) => sum + l.amountInBaseCurrency, 0);
-      if (baseDebits < 0) isBalanced = false;
+      // Multi-currency legs may differ in native amounts; verify equality in base currency terms
+      const debitsSumBase = entry.lines.reduce((s, l) => s + (l.debit > 0 ? l.amountInBaseCurrency : 0), 0);
+      const creditsSumBase = entry.lines.reduce((s, l) => s + (l.credit > 0 ? l.amountInBaseCurrency : 0), 0);
+      // Tolerance covers legitimate FX spread: user-entered transfer rates may deviate slightly
+      // from the exchange-rate table snapshot used for base conversion.
+      const tolerance = Math.max(0.01, 0.02 * Math.min(debitsSumBase, creditsSumBase));
+      if (Math.abs(debitsSumBase - creditsSumBase) > tolerance) {
+        isBalanced = false;
+      }
     }
 
     entry.lines.forEach(line => {

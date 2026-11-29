@@ -16,7 +16,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { Subscription, Category, Wallet } from '../types';
-import { getIcon } from '../constants';
+import { getIcon, convertCurrency, DEFAULT_EXCHANGE_RATES } from '../constants';
 import { getLocalizedCurrency, getTranslation, LanguageKey } from '../utils/translations';
 import { parseArabicNumber, formatFinancialNumber, sanitizeNumericInput } from '../utils/formatters';
 import { useBackNavigation } from '../utils/backNavigation';
@@ -34,6 +34,7 @@ interface SubscriptionManagerProps {
   currencySymbol: string;
   currencyCode?: string;
   language?: LanguageKey;
+  exchangeRates?: Record<string, number>;
 }
 
 const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({ 
@@ -47,7 +48,8 @@ const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
   onUpdateSubscription,
   currencySymbol,
   currencyCode = 'SAR',
-  language = 'ar'
+  language = 'ar',
+  exchangeRates = DEFAULT_EXCHANGE_RATES
 }) => {
   const t = getTranslation(language);
   const isRtl = language === 'ar';
@@ -96,12 +98,18 @@ const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
   }, [currencyCode, currencySymbol, language]);
   const resolvedSymbol = locCurr.symbol;
 
+  // Monthly equivalent per subscription converted into the current base currency.
+  // Each subscription is priced in its linked wallet's currency (sub.currency),
+  // so summing raw amounts would mix currencies (SAR + USD + YER...).
   const totalMonthly = useMemo(() => {
     return subscriptions.reduce((sum, sub) => {
       const amt = Number(sub.amount) || 0;
-      return sum + (sub.period === 'monthly' ? amt : amt / 12);
+      const monthlyEquivalent = sub.period === 'monthly' ? amt : amt / 12;
+      const subCurr = sub.currency || wallets.find(w => w.id === sub.walletId)?.currencyCode || currencyCode;
+      const converted = convertCurrency(monthlyEquivalent, subCurr, currencyCode, exchangeRates);
+      return sum + converted;
     }, 0);
-  }, [subscriptions]);
+  }, [subscriptions, wallets, currencyCode, exchangeRates]);
 
   const totalYearly = totalMonthly * 12;
 
