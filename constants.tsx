@@ -52,7 +52,7 @@ export const DEFAULT_EXCHANGE_RATES: Record<string, number> = {
   YER: 100.0 / 41000.0,
 };
 
-export interface CurrencyConversionResult {
+interface CurrencyConversionResult {
   status: 'SUCCESS' | 'RATE_UNAVAILABLE' | 'SAME_CURRENCY';
   convertedAmount: number | null;
   effectiveRate: number | null;
@@ -63,7 +63,7 @@ export interface CurrencyConversionResult {
 }
 
 // Active registry of FX rate warning events
-export const FX_RATE_WARNINGS: { [pair: string]: string } = {};
+const FX_RATE_WARNINGS: { [pair: string]: string } = {};
 
 // Strict conversion function that never silences missing rates
 export const tryConvertCurrency = (

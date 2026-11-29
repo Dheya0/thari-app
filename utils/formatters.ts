@@ -4,22 +4,12 @@
  */
 
 import { DEFAULT_CURRENCIES } from '../constants';
-import { roundToCurrency } from './mathPrecision';
 import { getLocalizedCurrency, LanguageKey } from './translations';
-
-export interface FormatCurrencyOptions {
-  showSymbol?: boolean;
-  symbolPosition?: 'prefix' | 'suffix' | 'auto';
-  decimalPlaces?: number;
-  useGrouping?: boolean;
-  locale?: string;
-  language?: LanguageKey;
-}
 
 /**
  * Maps known currency codes to localized display symbols
  */
-export const CURRENCY_SYMBOLS: Record<string, string> = {
+const CURRENCY_SYMBOLS: Record<string, string> = {
   SAR: 'ر.س',
   YER_SANAA: 'ر.ي',
   YER_ADEN: 'ر.ي',
@@ -69,64 +59,6 @@ export function getCurrencySymbol(code: string, lang: LanguageKey = 'ar'): strin
 }
 
 /**
- * Universal Currency & Number Formatter
- * Complies with strict DRY principle.
- */
-export function formatMoney(
-  amount: number | string | null | undefined,
-  currencyCode = 'SAR',
-  options: FormatCurrencyOptions = {}
-): string {
-  const {
-    showSymbol = true,
-    decimalPlaces,
-    useGrouping = true,
-    locale = 'en-US'
-  } = options;
-
-  const num = Number(amount) || 0;
-  
-  // Determine standard decimal places for currency
-  let decimals = decimalPlaces;
-  if (decimals === undefined) {
-    if (currencyCode === 'YER_SANAA' || currencyCode === 'YER_ADEN' || currencyCode === 'YER') {
-      // Yemeni Riyal typically has no fractional piasters in practical cash
-      decimals = Math.abs(num) < 1000 && num % 1 !== 0 ? 2 : 0;
-    } else if (currencyCode === 'KWD' || currencyCode === 'BHD' || currencyCode === 'OMR') {
-      decimals = 3;
-    } else {
-      decimals = num % 1 === 0 ? 0 : 2;
-    }
-  }
-
-  const rounded = roundToCurrency(num, decimals);
-  const formattedNumber = rounded.toLocaleString(locale, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-    useGrouping
-  });
-
-  if (!showSymbol) {
-    return formattedNumber;
-  }
-
-  const symbol = getCurrencySymbol(currencyCode);
-  return `${formattedNumber} ${symbol}`;
-}
-
-/**
- * Compact Number Formatter for badges & widgets (e.g. 1.2M, 45K)
- */
-export function formatCompactNumber(amount: number | string, locale = 'en-US'): string {
-  const num = Number(amount) || 0;
-  return new Intl.NumberFormat(locale, {
-    notation: 'compact',
-    compactDisplay: 'short',
-    maximumFractionDigits: 1
-  }).format(num);
-}
-
-/**
  * Formats a Date object or timestamp as YYYY-MM-DD using strictly local timezone boundaries.
  * Prevents UTC rollover bugs (e.g. 2026-09-01 local turning into 2026-08-31 due to toISOString()).
  */
@@ -144,34 +76,6 @@ export function formatLocalDateOnly(input?: Date | string | number | null): stri
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
-}
-
-/**
- * Format standard date according to Arabic / Islamic locale
- */
-export function formatAppDate(dateString: string, includeTime = false): string {
-  if (!dateString) return '';
-  try {
-    const d = new Date(dateString);
-    if (isNaN(d.getTime())) return dateString;
-    
-    const datePart = d.toLocaleDateString('ar-SA-u-nu-latn', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-
-    if (!includeTime) return datePart;
-
-    const timePart = d.toLocaleTimeString('ar-SA-u-nu-latn', {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-
-    return `${datePart} ${timePart}`;
-  } catch {
-    return dateString;
-  }
 }
 
 /**
@@ -283,31 +187,6 @@ export function formatFinancialNumber(num: number | string | undefined | null, u
   return sign + safeNum.toLocaleString('en-US', {
     minimumFractionDigits: hasDecimals ? 2 : 0,
     maximumFractionDigits: 2
-  });
-}
-
-/**
- * Helper to handle numeric input change with cursor preservation and normalization.
- */
-export function handleNumericInputChange(
-  e: React.ChangeEvent<HTMLInputElement>,
-  setValue: (val: string) => void,
-  allowNegative = false
-) {
-  const input = e.target;
-  const start = input.selectionStart;
-  const oldVal = input.value;
-  const sanitized = sanitizeNumericInput(oldVal, allowNegative);
-  setValue(sanitized);
-
-  requestAnimationFrame(() => {
-    if (input && start !== null) {
-      const newLen = input.value.length;
-      const targetPos = Math.min(start, newLen);
-      try {
-        input.setSelectionRange(targetPos, targetPos);
-      } catch (err) {}
-    }
   });
 }
 

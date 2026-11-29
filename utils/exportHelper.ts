@@ -1,38 +1,6 @@
 import { Transaction, Category, Wallet, Currency } from '../types';
 import { formatLocalDateOnly } from './formatters';
 
-export const generateAndSharePDF = async (
-  transactionsOrElementId: any,
-  fileNameOrCategories?: any,
-  wallets?: Wallet[],
-  currency?: Currency,
-  exchangeRates?: Record<string, number>
-) => {
-  if (Array.isArray(transactionsOrElementId)) {
-    const [{ generateFinancialReportSync }, { printOrShareFinancialReport }] = await Promise.all([
-      import('../services/reports/reportService'),
-      import('../services/reports/reportExportService')
-    ]);
-    const model = generateFinancialReportSync({
-      transactions: transactionsOrElementId,
-      categories: Array.isArray(fileNameOrCategories) ? fileNameOrCategories : [],
-      wallets: wallets || [],
-      userName: 'مستخدم ثري',
-      baseCurrencyCode: currency?.code || 'SAR',
-      exchangeRates: exchangeRates || {},
-      params: {
-        type: 'detailed',
-        walletId: null,
-        currencyCode: null,
-        targetCurrencyCode: currency?.code || 'SAR',
-      },
-    });
-    await printOrShareFinancialReport(model, 'print');
-  } else {
-    window.print();
-  }
-};
-
 export const buildExecutiveCSVContentAsync = async ({
   transactions,
   categories,
@@ -87,9 +55,7 @@ export const exportAndShareExecutiveCSV = async (
   fileName?: string,
   model?: any
 ) => {
-  const [{ buildModernExcelWorkbook, exportAndShareXlsxFile, exportAndShareNativeFile }] = await Promise.all([
-    import('../services/reports/reportExportService')
-  ]);
+  const { buildModernExcelWorkbook, exportAndShareXlsxFile, exportAndShareNativeFile } = await import('../services/reports/reportExportService');
   const actualName = fileName ? fileName.replace(/\.(csv|xls)$/, '.xlsx') : `THARI_Report_${formatLocalDateOnly(new Date())}.xlsx`;
   if (model) {
     const wb = await buildModernExcelWorkbook(model);
@@ -116,63 +82,3 @@ export const exportAndShareExecutiveCSV = async (
     await exportAndShareNativeFile('\uFEFF' + content, csvName, 'text/csv;charset=utf-8;', 'تقرير ثري المالي (CSV)');
   }
 };
-
-export const generateAndShareCSV = async (
-  transactions: Transaction[],
-  categories: Category[],
-  wallets: Wallet[],
-  currency?: Currency,
-  exchangeRates?: Record<string, number>
-) => {
-  const [{ generateFinancialReportSync }, { buildModernExcelWorkbook, exportAndShareXlsxFile }] = await Promise.all([
-    import('../services/reports/reportService'),
-    import('../services/reports/reportExportService')
-  ]);
-  const model = generateFinancialReportSync({
-    transactions,
-    categories,
-    wallets,
-    userName: 'مستخدم ثري',
-    baseCurrencyCode: currency?.code || 'SAR',
-    exchangeRates: exchangeRates || {},
-    params: {
-      type: 'detailed',
-      walletId: null,
-      currencyCode: null,
-      targetCurrencyCode: currency?.code || 'SAR',
-    },
-  });
-
-  const wb = await buildModernExcelWorkbook(model);
-  const fileName = `Thari_Transactions_${formatLocalDateOnly(new Date())}.xlsx`;
-  await exportAndShareXlsxFile(wb, fileName, 'سجل معاملات ثـري (Excel XLSX)');
-};
-
-export const shareReportTextSummary = async (
-  transactions: Transaction[],
-  categories: Category[],
-  wallets: Wallet[],
-  currency?: Currency,
-  userName = 'مستخدم ثري'
-): Promise<string> => {
-  const [{ generateFinancialReportSync }, { buildReportTextSummary }] = await Promise.all([
-    import('../services/reports/reportService'),
-    import('../services/reports/reportExportService')
-  ]);
-  const model = generateFinancialReportSync({
-    transactions,
-    categories,
-    wallets,
-    userName,
-    baseCurrencyCode: currency?.code || 'SAR',
-    exchangeRates: {},
-    params: {
-      type: 'summary',
-      walletId: null,
-      currencyCode: null,
-      targetCurrencyCode: currency?.code || 'SAR',
-    },
-  });
-  return buildReportTextSummary(model);
-};
-

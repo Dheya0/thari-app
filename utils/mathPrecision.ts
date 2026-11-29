@@ -65,12 +65,3 @@ export function safePercent(amount: number | string, percentageRate: number | st
   const rate = Number(percentageRate) || 0;
   return safeMul(num, safeDiv(rate, 100));
 }
-
-/**
- * Checks if two monetary amounts are virtually equal within epsilon threshold
- */
-export function areAmountsEqual(a: number | string, b: number | string, epsilon = 0.005): boolean {
-  const numA = Number(a) || 0;
-  const numB = Number(b) || 0;
-  return Math.abs(numA - numB) < epsilon;
-}

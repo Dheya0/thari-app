@@ -4,7 +4,6 @@
  * Uses libphonenumber-js for precise phone parsing and E.164 normalization/masking.
  */
 
-import crypto from 'crypto';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 
 export const REDACTED_EMAIL = '[REDACTED_EMAIL]';
@@ -51,19 +50,6 @@ export function maskPhone(input: string): string {
     } catch {
       return REDACTED_PHONE;
     }
-  }
-}
-
-/**
- * Hashes phone numbers securely for telemetry/logging.
- */
-export function hashPhone(input: string): string {
-  if (!input) return 'hash_unknown';
-  try {
-    const cleaned = input.replace(/\D/g, '');
-    return crypto.createHash('sha256').update(cleaned).digest('hex').slice(0, 12);
-  } catch {
-    return 'hashed_phone';
   }
 }
 
@@ -126,16 +112,4 @@ export function sanitizeAndRedact(input: any, maxLength: number = 4000): any {
   }
 
   return String(input);
-}
-
-/**
- * Hashes user identifier for telemetry to prevent logging raw PII.
- */
-export function hashUserId(id?: string | number): string {
-  if (!id) return 'anonymous';
-  try {
-    return crypto.createHash('sha256').update(String(id)).digest('hex').slice(0, 8);
-  } catch {
-    return 'hashed_user';
-  }
 }
