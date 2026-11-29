@@ -196,7 +196,7 @@ export function buildExcelReportCSV(model: ReportModel): string {
  * with dedicated multi-sheet structure, numeric cell types, and RTL orientation.
  */
 export async function buildModernExcelWorkbook(model: ReportModel): Promise<any> {
-  const XLSX = await import('xlsx');
+  const XLSX = await import('../../utils/excelCompat');
   const wb = XLSX.utils.book_new();
   const {
     metadata,
@@ -1021,13 +1021,13 @@ export async function exportAndShareXlsxFile(
   fileName: string,
   dialogTitle = 'تصدير كشف حساب Excel (XLSX)'
 ): Promise<void> {
-  const XLSX = await import('xlsx');
+  const XLSX = await import('../../utils/excelCompat');
   const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
   // 1. Native iOS / Android Platform (Capacitor Filesystem + Share Sheet)
   if (Capacitor.isNativePlatform()) {
     try {
-      const base64Data = XLSX.write(workbook, { bookType: 'xlsx', type: 'base64' });
+      const base64Data = (await XLSX.write(workbook, { bookType: 'xlsx', type: 'base64' })) as string;
       const result = await Filesystem.writeFile({
         path: fileName,
         data: base64Data,
@@ -1051,7 +1051,7 @@ export async function exportAndShareXlsxFile(
   }
 
   // 2. Web Share API with files (iOS Safari / Android Chrome)
-  const arrayBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+  const arrayBuffer = await XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
   const blob = new Blob([arrayBuffer], { type: mimeType });
 
   if (navigator.share && navigator.canShare) {
@@ -1237,4 +1237,3 @@ export function buildReportTextSummary(model: ReportModel): string {
 
   return lines.join('\n');
 }
-
