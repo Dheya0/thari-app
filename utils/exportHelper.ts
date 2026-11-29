@@ -98,16 +98,16 @@ export const exportAndShareExecutiveCSV = async (
   }
   // If only string content was provided (CSV or HTML table), parse into modern XLSX
   try {
-    const XLSX = await import('xlsx');
-    let wb: any;
+    const { utils: XLSXUtils, parseHtmlTableToAoa } = await import('./excelCompat');
+    let rows: any[][];
     if (content.includes('<html') || content.includes('<table')) {
-      wb = XLSX.read(content, { type: 'string' });
+      rows = parseHtmlTableToAoa(content);
     } else {
-      const rows = content.split('\n').map(r => r.split(',').map(c => c.trim().replace(/^"|"$/g, '')));
-      const ws = XLSX.utils.aoa_to_sheet(rows);
-      wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'البيانات المالية');
+      rows = content.split('\n').map(r => r.split(',').map(c => c.trim().replace(/^"|"$/g, '')));
     }
+    const ws = XLSXUtils.aoa_to_sheet(rows);
+    const wb = XLSXUtils.book_new();
+    XLSXUtils.book_append_sheet(wb, ws, 'البيانات المالية');
     await exportAndShareXlsxFile(wb, actualName, 'تقرير ثري المالي (Excel XLSX)');
   } catch (err) {
     console.error('Error parsing content for modern XLSX:', err);
