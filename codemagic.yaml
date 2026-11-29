@@ -246,10 +246,14 @@ workflows:
             cp -f release/ios/Info.plist ios/App/App/Info.plist
           fi
 
-          # تطبيق ملف AppDelegate.swift المعتمد (خلفية داكنة ومنع الوميض الأبيض أثناء السحب)
+          # تطبيق ملف AppDelegate.swift و SceneDelegate.swift المعتمدين (دعم UIScene لنظام iOS 26 وخلفية داكنة)
           if [ -f "release/ios/AppDelegate.swift" ]; then
             echo "Applying optimized AppDelegate.swift..."
             cp -f release/ios/AppDelegate.swift ios/App/App/AppDelegate.swift
+          fi
+          if [ -f "release/ios/SceneDelegate.swift" ]; then
+            echo "Applying Capacitor 8 SceneDelegate.swift..."
+            cp -f release/ios/SceneDelegate.swift ios/App/App/SceneDelegate.swift
           fi
 
       - name: Set up code signing profiles
@@ -387,6 +391,10 @@ workflows:
             echo "Applying optimized AppDelegate.swift..."
             cp -f release/ios/AppDelegate.swift ios/App/App/AppDelegate.swift
           fi
+          if [ -f "release/ios/SceneDelegate.swift" ]; then
+            echo "Applying Capacitor 8 SceneDelegate.swift..."
+            cp -f release/ios/SceneDelegate.swift ios/App/App/SceneDelegate.swift
+          fi
 
       - name: Build iOS Application Package (Ad-Hoc / Sideloading)
         script: |
@@ -438,6 +446,17 @@ workflows:
               fi
             done
           fi
+
+          # التحقق الحتمي من اكتمال ملفات الإقلاع قبل الضغط (منع أي حزمة ناقصة تنهار عند الفتح)
+          test -f "Payload/App.app/App" || { echo "FATAL: Payload/App.app/App executable missing!"; exit 1; }
+          test -f "Payload/App.app/public/index.html" || { echo "FATAL: Payload/App.app/public/index.html missing!"; exit 1; }
+          test -f "Payload/App.app/capacitor.config.json" || { echo "FATAL: Payload/App.app/capacitor.config.json missing!"; exit 1; }
+          if [ ! -f "Payload/App.app/native-bridge.js" ] && [ ! -f "Payload/App.app/Frameworks/Capacitor.framework/native-bridge.js" ]; then
+            echo "FATAL: native-bridge.js missing from App.app bundle!"
+            exit 1
+          fi
+          echo "Bundle contents check passed. Embedded Frameworks (should be empty with static linkage):"
+          ls -la Payload/App.app/Frameworks 2>/dev/null || echo "  (none - static linkage active)"
 
           zip -qr Thari_unsigned_app.ipa Payload
           echo "Unsigned IPA package created successfully at $CM_BUILD_DIR/Thari_unsigned_app.ipa"
