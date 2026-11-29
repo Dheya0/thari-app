@@ -133,8 +133,12 @@ export const FinancialReportDetailedView: React.FC<DetailedViewProps> = ({ model
               </tr>
             ) : (
               txList.map((t, i) => {
-                const isIncome = t.type === 'income';
-                const isExpense = t.type === 'expense' || t.type === 'transfer';
+                // Unified-ledger direction semantics: internal transfers between
+                // in-scope wallets are P&L-neutral (shown without +/- amounts).
+                const dir = t.unifiedEntryDirection;
+                const isIncome = dir ? dir === 'inflow' : t.type === 'income';
+                const isExpense = dir ? dir === 'outflow' : (t.type === 'expense' || t.type === 'transfer');
+                const isNeutral = dir === 'internal';
                 const runBal = runningBalanceField === 'currencyRunningBalance'
                   ? (t.currencyRunningBalance !== undefined ? t.currencyRunningBalance : t.runningBalance)
                   : t.runningBalance;
@@ -160,10 +164,10 @@ export const FinancialReportDetailedView: React.FC<DetailedViewProps> = ({ model
                       {t.walletName} ({t.currencyCode})
                     </td>
                     <td className="py-3 px-2.5 border border-slate-200 text-right font-black text-xs text-rose-700 whitespace-nowrap">
-                      {isExpense ? `-${Math.round(t.originalAmount).toLocaleString('en-US')}` : '-'}
+                      {isExpense && !isNeutral ? `-${Math.round(t.originalAmount).toLocaleString('en-US')}` : '-'}
                     </td>
                     <td className="py-3 px-2.5 border border-slate-200 text-right font-black text-xs text-emerald-700 whitespace-nowrap">
-                      {isIncome ? `+${Math.round(t.originalAmount).toLocaleString('en-US')}` : '-'}
+                      {isIncome && !isNeutral ? `+${Math.round(t.originalAmount).toLocaleString('en-US')}` : '-'}
                     </td>
                     <td className="py-3 px-2.5 border border-slate-200 text-right font-black text-xs text-slate-950 bg-amber-50/50 whitespace-nowrap">
                       {runBal !== undefined ? Math.round(runBal).toLocaleString('en-US') : '-'}

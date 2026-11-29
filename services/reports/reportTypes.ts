@@ -153,6 +153,10 @@ export interface ReportLedgerEntry {
   currencyRunningBalance?: number; // Running balance purely within this transaction's native currency stream
   walletRunningBalance?: number;   // Running balance purely within this transaction's specific wallet
   walletEntryDirection?: 'inflow' | 'outflow';
+  // Unified-ledger semantics: internal transfers between in-scope wallets are
+  // P&L-neutral (they never move the unified running balance), inflow entries
+  // add money to the scope from outside, outflow entries remove it.
+  unifiedEntryDirection?: 'inflow' | 'outflow' | 'internal';
 }
 
 export interface ReportCurrencyLedgerGroup {

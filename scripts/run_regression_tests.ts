@@ -913,6 +913,101 @@ console.log('\n--- Test Suite 14: Multi-Wallet Isolation, Currency Separation, &
     assert(insightsEn.some(i => i.textEn.length > 10 && !i.textEn.includes('معدل')), 'Insights: English text selected for en locale');
   }
 
+  // -------------------------------------------------------------
+  // Test Suite 15: Report Aggregation Math Audit (Transfers & Reconciliation)
+  // -------------------------------------------------------------
+  console.log('\n--- Test Suite 15: Report Aggregation Math Audit (Transfers) ---');
+  {
+    const reportWallets: Wallet[] = [
+      { id: 'rw-a', name: 'محفظة الرياض', currencyCode: 'SAR', color: '#10b981', openingBalance: 1000 },
+      { id: 'rw-b', name: 'محفظة جدة', currencyCode: 'SAR', color: '#3b82f6', openingBalance: 500 },
+    ];
+
+    const baseReportTxs: Transaction[] = [
+      { id: 'rt-1', walletId: 'rw-a', type: 'income', amount: 300, currency: 'SAR', categoryId: 'c1', date: '2026-11-05', note: 'راتب', frequency: 'once' },
+      { id: 'rt-2', walletId: 'rw-a', type: 'expense', amount: 100, currency: 'SAR', categoryId: 'c2', date: '2026-11-06', note: 'بقالة', frequency: 'once' },
+      // Internal transfer between two in-scope same-currency wallets: P&L-neutral
+      { id: 'rt-3', walletId: 'rw-a', destinationWalletId: 'rw-b', type: 'transfer', amount: 200, currency: 'SAR', categoryId: 'c3', date: '2026-11-07', note: 'توفير', frequency: 'once' },
+    ];
+
+    const modelA = generateFinancialReportSync({
+      transactions: baseReportTxs,
+      categories: [],
+      wallets: reportWallets,
+      baseCurrencyCode: 'SAR',
+      exchangeRates: DEFAULT_EXCHANGE_RATES,
+      params: { type: 'detailed', walletId: null, startDate: null, endDate: null, targetCurrencyCode: 'SAR' },
+    });
+
+    // 15.1 — Internal transfers never inflate scope-level KPIs
+    assert(modelA.kpis.totalIncome === 300, `Report KPIs: internal transfer does not inflate income (got ${modelA.kpis.totalIncome}, expected 300)`);
+    assert(modelA.kpis.totalExpense === 100, `Report KPIs: internal transfer does not inflate expense (got ${modelA.kpis.totalExpense}, expected 100)`);
+    assert(modelA.kpis.closingBalance === 1700, `Report KPIs: unified closing = 1000+500+300-100 (got ${modelA.kpis.closingBalance}, expected 1700)`);
+
+    // 15.2 — Unified ledger running balance is unchanged across the internal transfer
+    const unifiedAsc = [...modelA.transactions].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const beforeTransfer = unifiedAsc.find(t => t.id === 'rt-2')?.runningBalance;
+    const transferEntry = unifiedAsc.find(t => t.id === 'rt-3');
+    const afterTransfer = transferEntry?.runningBalance;
+    assert(transferEntry?.unifiedEntryDirection === 'internal', 'Unified ledger: internal transfer marked as internal direction');
+    assert(beforeTransfer !== undefined && afterTransfer !== undefined && beforeTransfer === afterTransfer,
+      `Unified ledger: running balance unchanged across internal transfer (${beforeTransfer} -> ${afterTransfer})`);
+
+    // 15.3 — Per-wallet statements reconcile: sum of wallet closings == unified closing
+    const walletA = modelA.walletLedgers.find(w => w.walletId === 'rw-a');
+    const walletB = modelA.walletLedgers.find(w => w.walletId === 'rw-b');
+    assert(walletA?.closingBalance === 1000, `Wallet ledger: A closing = 1000+300-100-200 (got ${walletA?.closingBalance}, expected 1000)`);
+    assert(walletB?.closingBalance === 700, `Wallet ledger: B closing = 500+200 (got ${walletB?.closingBalance}, expected 700)`);
+    const sumWalletClosings = (walletA?.closingBalance || 0) + (walletB?.closingBalance || 0);
+    assert(Math.abs(sumWalletClosings - modelA.kpis.closingBalance) < 0.01,
+      `Reconciliation: sum of wallet closings (${sumWalletClosings}) == unified closing (${modelA.kpis.closingBalance})`);
+
+    // 15.4 — Cross-currency internal transfer lands in the DESTINATION currency bucket
+    const crossWallets: Wallet[] = [
+      ...reportWallets,
+      { id: 'rw-usd', name: 'محفظة دولار', currencyCode: 'USD', color: '#f59e0b', openingBalance: 0 },
+    ];
+    const crossTxs: Transaction[] = [
+      { id: 'rx-1', walletId: 'rw-a', type: 'income', amount: 300, currency: 'SAR', categoryId: 'c1', date: '2026-11-05', note: 'راتب', frequency: 'once' },
+      // 100 SAR -> 26 USD internal transfer: SAR stream loses 100, USD stream gains 26
+      { id: 'rx-2', walletId: 'rw-a', destinationWalletId: 'rw-usd', type: 'transfer', amount: 100, currency: 'SAR', destinationCurrency: 'USD', destinationAmount: 26, categoryId: 'c3', date: '2026-11-08', note: 'تحويل عملات', frequency: 'once' },
+    ];
+    const modelB = generateFinancialReportSync({
+      transactions: crossTxs,
+      categories: [],
+      wallets: crossWallets,
+      baseCurrencyCode: 'SAR',
+      exchangeRates: DEFAULT_EXCHANGE_RATES,
+      params: { type: 'detailed', walletId: null, startDate: null, endDate: null, targetCurrencyCode: 'SAR' },
+    });
+
+    const sarBreakdown = modelB.currencyBreakdown.find(c => c.code === 'SAR');
+    const usdBreakdown = modelB.currencyBreakdown.find(c => c.code === 'USD');
+    assert(sarBreakdown?.expense === 100, `Cross-currency: SAR bucket expense includes source leg (got ${sarBreakdown?.expense}, expected 100)`);
+    assert(usdBreakdown?.income === 26, `Cross-currency: USD bucket income includes destination leg in ITS OWN currency (got ${usdBreakdown?.income}, expected 26)`);
+
+    // 15.5 — Mirror entry exists in the USD currency stream with correct amount & direction
+    const usdStream = modelB.currencyLedgers.find(g => g.currencyCode === 'USD');
+    const mirrorEntry = usdStream?.transactions.find(t => t.id === 'rx-2');
+    assert(!!mirrorEntry, 'Cross-currency: mirror entry inserted into destination currency stream');
+    assert(mirrorEntry?.originalAmount === 26 && mirrorEntry?.unifiedEntryDirection === 'inflow',
+      `Cross-currency: mirror shows +26 USD as inflow (got ${mirrorEntry?.originalAmount}, ${mirrorEntry?.unifiedEntryDirection})`);
+    assert(mirrorEntry?.currencyRunningBalance === 26, `Cross-currency: USD running balance = 26 after mirror (got ${mirrorEntry?.currencyRunningBalance})`);
+
+    // 15.6 — Cross-currency reconciliation: wallet closings (converted) == unified closing
+    const usdWalletLedger = modelB.walletLedgers.find(w => w.walletId === 'rw-usd');
+    const convertedSum = (modelB.walletLedgers || []).reduce((sum, w) => safeAdd(sum, w.convertedClosingToBase), 0);
+    assert(Math.abs(convertedSum - modelB.kpis.closingBalance) < 0.5,
+      `Cross-currency reconciliation: Σ wallet closings (${convertedSum.toFixed(2)}) ≈ unified closing (${modelB.kpis.closingBalance.toFixed(2)})`);
+    assert(usdWalletLedger?.closingBalance === 26, `Cross-currency: USD wallet closing = 26 (got ${usdWalletLedger?.closingBalance})`);
+
+    // 15.7 — Currency stream closing matches the currency breakdown closing
+    const sarStreamB = modelB.currencyLedgers.find(g => g.currencyCode === 'SAR');
+    const sarClosingB = sarStreamB?.closingBalance;
+    assert(sarClosingB === sarBreakdown?.closingBalance,
+      `Currency stream closing matches breakdown closing (SAR ${sarClosingB} vs ${sarBreakdown?.closingBalance})`);
+  }
+
   console.log('\n=============================================');
   console.log(`Results: ${passedTests} passed, ${failedTests} failed`);
   console.log('=============================================\n');

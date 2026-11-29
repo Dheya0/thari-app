@@ -113,6 +113,13 @@ export const FinancialReportDocument: React.FC<ReportDocumentProps> = ({
         <span>تطبيق ثـري للإدارة المالية الذكية • كشف مالي مستخرج محلياً</span>
         <span className="font-mono">{metadata.generatedAtFormattedAr}</span>
       </div>
+
+      {/* 4. Document Reference & Verification Strip (audit trail) */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[9.5px] print:text-[7.5px] text-slate-400 font-mono break-inside-avoid">
+        <span>رقم المستند: {metadata.reportId}</span>
+        <span>بصمة التحقق: {(metadata.fingerprint || '').slice(0, 24)}</span>
+        <span>{metadata.appNameAr} • الإصدار {metadata.version}</span>
+      </div>
     </div>
   );
 };

@@ -95,6 +95,29 @@ export function buildReportModel(context: AggregationContext): ReportModel {
     color: w.color || '#3b82f6',
   }));
 
+  /**
+   * Resolves transfer legs relative to the report scope.
+   * Cash-statement semantics (single source of truth for every ledger below):
+   * - Source leg (srcIn): cash leaves the source currency stream.
+   * - Destination leg (destIn): cash arrives in the DESTINATION currency stream
+   *   (critical for cross-currency transfers — the received amount belongs to
+   *   the destination currency, never to the source one).
+   * - Internal same-currency transfers net exactly to zero at scope level.
+   */
+  const resolveTransferLegs = (t: Transaction): { srcIn: boolean; destIn: boolean; destCurr: string; destAmt: number } => {
+    const srcIn = t.walletId ? selectedWalletIdsSet.has(t.walletId) : false;
+    const destIn = t.destinationWalletId ? selectedWalletIdsSet.has(t.destinationWalletId) : false;
+    const destCurr = normalizeCurrencyCode(
+      t.destinationCurrency
+      || wallets.find(dw => dw.id === t.destinationWalletId)?.currencyCode
+      || normalizeCurrencyCode(t.currency)
+    );
+    const destAmt = (t.destinationAmount !== undefined && t.destinationAmount !== null && Number(t.destinationAmount) > 0)
+      ? Number(t.destinationAmount)
+      : Math.abs(Number(t.amount) || 0);
+    return { srcIn, destIn, destCurr, destAmt };
+  };
+
   // 2. Discover All Distinct Operating Currencies in Scope
   const currenciesInScopeSet = new Set<string>();
   if (filteredCurrencyCode) {
@@ -216,18 +239,16 @@ export function buildReportModel(context: AggregationContext): ReportModel {
     } else if (t.type === 'expense' || t.type === 'transfer_to_goal') {
       currencyOpeningMap[tCurr] = safeSub(currencyOpeningMap[tCurr], amount);
     } else if (t.type === 'transfer') {
-      const srcIn = t.walletId ? selectedWalletIdsSet.has(t.walletId) : false;
-      const destIn = t.destinationWalletId ? selectedWalletIdsSet.has(t.destinationWalletId) : false;
+      const { srcIn, destIn, destCurr, destAmt } = resolveTransferLegs(t);
 
-      if (srcIn && !destIn) {
-        // Outflow from scope
+      // Cash-statement semantics: the source leg leaves the source currency
+      // stream; the destination leg arrives in the destination currency stream.
+      if (srcIn) {
         currencyOpeningMap[tCurr] = safeSub(currencyOpeningMap[tCurr], amount);
-      } else if (!srcIn && destIn) {
-        // Inflow to scope
-        const destAmt = (t.destinationAmount !== undefined && t.destinationAmount !== null && t.destinationAmount > 0)
-          ? Number(t.destinationAmount)
-          : amount;
-        currencyOpeningMap[tCurr] = safeAdd(currencyOpeningMap[tCurr], destAmt);
+      }
+      if (destIn) {
+        if (currencyOpeningMap[destCurr] === undefined) currencyOpeningMap[destCurr] = 0;
+        currencyOpeningMap[destCurr] = safeAdd(currencyOpeningMap[destCurr], destAmt);
       }
     }
   });
@@ -271,21 +292,32 @@ export function buildReportModel(context: AggregationContext): ReportModel {
       currencyMathMap[tCurr].expense = safeAdd(currencyMathMap[tCurr].expense, amount);
       transferCount += 1;
     } else if (t.type === 'transfer') {
-      const srcIn = t.walletId ? selectedWalletIdsSet.has(t.walletId) : false;
-      const destIn = t.destinationWalletId ? selectedWalletIdsSet.has(t.destinationWalletId) : false;
+      const { srcIn, destIn, destCurr, destAmt } = resolveTransferLegs(t);
+      transferCount += 1;
 
-      if (srcIn && !destIn) {
-        currencyMathMap[tCurr].expense = safeAdd(currencyMathMap[tCurr].expense, amount);
-        transferCount += 1;
-      } else if (!srcIn && destIn) {
-        const destAmt = (t.destinationAmount !== undefined && t.destinationAmount !== null && t.destinationAmount > 0)
-          ? Number(t.destinationAmount)
-          : amount;
-        currencyMathMap[tCurr].income = safeAdd(currencyMathMap[tCurr].income, destAmt);
-        transferCount += 1;
+      if (srcIn && destIn && destCurr === tCurr) {
+        // Internal transfer within the same currency: money moved between the
+        // user's own in-scope wallets — zero scope-level cash flow (it never
+        // entered or left the scope). The per-wallet ledgers below still show
+        // each wallet's leg individually.
       } else {
-        // Internal transfer between selected wallets
-        transferCount += 1;
+        // Cross-currency internal transfer: record both legs so the unified
+        // closing balance honestly reflects the FX spread.
+        // Out-of-scope boundary transfers: record only the leg that crosses.
+        if (srcIn) {
+          currencyMathMap[tCurr].expense = safeAdd(currencyMathMap[tCurr].expense, amount);
+        }
+        if (destIn) {
+          if (!currencyMathMap[destCurr]) {
+            currencyMathMap[destCurr] = {
+              opening: currencyOpeningMap[destCurr] || 0,
+              income: 0,
+              expense: 0,
+              count: 0,
+            };
+          }
+          currencyMathMap[destCurr].income = safeAdd(currencyMathMap[destCurr].income, destAmt);
+        }
       }
     }
   });
@@ -528,23 +560,88 @@ export function buildReportModel(context: AggregationContext): ReportModel {
     };
   };
 
-  // Build unified transactions array
+  // Build unified transactions array with transfer-aware running balance:
+  // internal transfers between in-scope wallets are P&L-neutral (dual legs
+  // cancel), cross-scope legs move the unified balance by their own side.
   const unifiedEntriesAsc: ReportLedgerEntry[] = sortedAscAll.map((t, idx) => {
     const tCurr = normalizeCurrencyCode(t.currency);
-    const converted = tCurr === targetCurrencyCode
-      ? t.amount
-      : convertCurrency(t.amount, tCurr, targetCurrencyCode, exchangeRates);
+    const rawAbs = Math.abs(Number(t.amount) || 0);
+    const convertedSource = tCurr === targetCurrencyCode
+      ? rawAbs
+      : convertCurrency(rawAbs, tCurr, targetCurrencyCode, exchangeRates);
 
-    if (t.type === 'income') {
-      runningUnifiedBal = safeAdd(runningUnifiedBal, converted);
+    let direction: 'inflow' | 'outflow' | 'internal' = 'outflow';
+    let balanceDelta = 0;
+    let displayAmount = rawAbs;
+    let displayCurrency = tCurr;
+
+    if (t.type === 'transfer') {
+      const { srcIn, destIn, destCurr, destAmt } = resolveTransferLegs(t);
+      const convertedDest = destCurr === targetCurrencyCode
+        ? destAmt
+        : convertCurrency(destAmt, destCurr, targetCurrencyCode, exchangeRates);
+
+      // Dual-entry cash movement: source leg out, destination leg in.
+      if (srcIn) balanceDelta = safeSub(balanceDelta, convertedSource);
+      if (destIn) balanceDelta = safeAdd(balanceDelta, convertedDest);
+
+      if (srcIn && destIn) {
+        direction = 'internal';
+      } else if (destIn) {
+        direction = 'inflow';
+        // The money received is denominated in the destination currency
+        displayAmount = destAmt;
+        displayCurrency = destCurr;
+      } else if (srcIn) {
+        direction = 'outflow';
+      } else {
+        direction = 'internal';
+      }
+    } else if (t.type === 'income') {
+      direction = 'inflow';
+      balanceDelta = convertedSource;
     } else {
-      runningUnifiedBal = safeSub(runningUnifiedBal, converted);
+      // expense & transfer_to_goal: money leaves the scope
+      direction = 'outflow';
+      balanceDelta = -convertedSource;
     }
 
-    return createLedgerEntry(t, idx, undefined, runningUnifiedBal);
+    runningUnifiedBal = safeAdd(runningUnifiedBal, balanceDelta);
+
+    const entry = createLedgerEntry(t, idx, undefined, runningUnifiedBal);
+    const enriched: ReportLedgerEntry = {
+      ...entry,
+      unifiedEntryDirection: direction,
+    };
+
+    if (t.type === 'transfer' && direction === 'inflow') {
+      const displayMeta = getCurrencyMetadata(displayCurrency);
+      enriched.originalAmount = displayAmount;
+      enriched.currencyCode = displayCurrency;
+      enriched.currencySymbol = displayMeta.symbol;
+    }
+    if (t.type === 'transfer' && direction === 'internal') {
+      enriched.categoryName = 'تحويل داخلي بين المحافظ';
+      enriched.conversionNote = enriched.conversionNote || 'نقدية انتقلت بين محافظ ضمن نطاق التقرير — لا تؤثر على صافي الحركة';
+    }
+
+    return enriched;
   });
 
   const transactionsList: ReportLedgerEntry[] = [...unifiedEntriesAsc].reverse();
+
+  // Incoming transfers whose money lands in a DIFFERENT currency stream than the
+  // source transaction currency. Mirror entries are inserted into the destination
+  // stream so every currency statement reflects the actual cash it received.
+  const incomingByDestCurrency: Record<string, Array<{ tx: Transaction; destAmt: number }>> = {};
+  activeTransactions.forEach(t => {
+    if (t.type !== 'transfer') return;
+    const { destIn, destCurr, destAmt } = resolveTransferLegs(t);
+    if (!destIn) return;
+    if (destCurr === normalizeCurrencyCode(t.currency)) return; // handled inside its own stream
+    if (!incomingByDestCurrency[destCurr]) incomingByDestCurrency[destCurr] = [];
+    incomingByDestCurrency[destCurr].push({ tx: t, destAmt });
+  });
 
   // For each currency, generate dedicated ledger with exact running balances
   distinctCurrencyCodes.forEach(code => {
@@ -553,30 +650,82 @@ export function buildReportModel(context: AggregationContext): ReportModel {
     const opening = currencyMathMap[code]?.opening || 0;
     const mathData = currencyMathMap[code] || { income: 0, expense: 0, opening: 0, count: 0 };
 
-    // Sort ascending for running balance calculation
+    // Sort ascending for chronological running balance calculation
     const ascTxs = [...txs].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const globalSeq = new Map<string, number>();
+    sortedAscAll.forEach((t, i) => globalSeq.set(t.id, i));
+
+    // Combined chronological work items: native stream entries + incoming mirrors
+    type StreamItem = { tx: Transaction; mirrorDestAmt?: number };
+    const items: StreamItem[] = ascTxs.map(tx => ({ tx }));
+    (incomingByDestCurrency[code] || []).forEach(m => items.push({ tx: m.tx, mirrorDestAmt: m.destAmt }));
+    items.sort((a, b) => {
+      const d = new Date(a.tx.date).getTime() - new Date(b.tx.date).getTime();
+      if (d !== 0) return d;
+      return (globalSeq.get(a.tx.id) || 0) - (globalSeq.get(b.tx.id) || 0);
+    });
+
     let currRunBal = opening;
 
-    const groupEntriesAsc: ReportLedgerEntry[] = ascTxs.map((t, idx) => {
+    const groupEntriesAsc: ReportLedgerEntry[] = items.map((item, idx) => {
+      const t = item.tx;
       const amt = Math.abs(Number(t.amount) || 0);
+
+      // Incoming transfer mirrored into this currency's stream
+      if (item.mirrorDestAmt !== undefined) {
+        currRunBal = safeAdd(currRunBal, item.mirrorDestAmt);
+        const srcWallet = wallets.find(sw => sw.id === t.walletId);
+        const baseEntry = createLedgerEntry(t, idx, currRunBal, undefined);
+        return {
+          ...baseEntry,
+          index: idx + 1,
+          originalAmount: item.mirrorDestAmt,
+          currencyCode: code,
+          currencySymbol: meta.symbol,
+          categoryName: 'تحويل وارد',
+          categoryColor: '#10b981',
+          typeLabelAr: 'تحويل وارد',
+          typeLabelEn: 'Incoming Transfer',
+          note: t.note
+            ? `${t.note} (تحويل وارد من ${srcWallet?.name || 'محفظة خارج النطاق'})`
+            : `تحويل وارد من ${srcWallet?.name || 'محفظة خارج النطاق'}`,
+          currencyRunningBalance: currRunBal,
+          unifiedEntryDirection: 'inflow',
+        };
+      }
+
+      let direction: 'inflow' | 'outflow' | 'internal' = 'outflow';
+
       if (t.type === 'income') {
         currRunBal = safeAdd(currRunBal, amt);
+        direction = 'inflow';
       } else if (t.type === 'expense' || t.type === 'transfer_to_goal') {
         currRunBal = safeSub(currRunBal, amt);
       } else if (t.type === 'transfer') {
-        const srcIn = t.walletId ? selectedWalletIdsSet.has(t.walletId) : false;
-        const destIn = t.destinationWalletId ? selectedWalletIdsSet.has(t.destinationWalletId) : false;
-        if (srcIn && !destIn) {
-          currRunBal = safeSub(currRunBal, amt);
-        } else if (!srcIn && destIn) {
-          const destAmt = (t.destinationAmount !== undefined && t.destinationAmount !== null && t.destinationAmount > 0)
-            ? Number(t.destinationAmount)
-            : amt;
-          currRunBal = safeAdd(currRunBal, destAmt);
-        }
+        const { srcIn, destIn, destCurr, destAmt } = resolveTransferLegs(t);
+        const landsHere = destIn && destCurr === code;
+        if (srcIn) currRunBal = safeSub(currRunBal, amt);
+        if (landsHere) currRunBal = safeAdd(currRunBal, destAmt);
+        if (srcIn && landsHere) direction = 'internal';
+        else if (!srcIn && landsHere) direction = 'inflow';
+        else if (srcIn) direction = 'outflow';
+        else direction = 'internal';
       }
 
-      return createLedgerEntry(t, idx, currRunBal, undefined);
+      const entry = createLedgerEntry(t, idx, currRunBal, undefined);
+      const enriched: ReportLedgerEntry = {
+        ...entry,
+        index: idx + 1,
+        currencyRunningBalance: currRunBal,
+        unifiedEntryDirection: direction,
+      };
+      if (t.type === 'transfer' && direction === 'inflow') {
+        enriched.originalAmount = Math.abs(Number(t.destinationAmount) || amt);
+      }
+      if (t.type === 'transfer' && direction === 'internal') {
+        enriched.categoryName = 'تحويل داخلي بين المحافظ';
+      }
+      return enriched;
     });
 
     // Reverse to newest first for display

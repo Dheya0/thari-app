@@ -340,14 +340,20 @@ export async function buildModernExcelWorkbook(model: ReportModel): Promise<any>
     ];
 
     transactions.forEach(t => {
-      const isIncome = t.type === 'income';
-      const isExpense = t.type === 'expense' || t.type === 'transfer';
-      const debitNum = isExpense ? t.originalAmount : '';
-      const creditNum = isIncome ? t.originalAmount : '';
-      const sign = isIncome ? '+' : '-';
-      const walletDeductionStr = t.isCrossCurrencyWithWallet && t.walletDeductionAmount !== undefined
-        ? `${sign}${t.walletDeductionAmount.toLocaleString()} ${t.walletCurrencyCode}`
-        : `${sign}${t.originalAmount.toLocaleString()} ${t.currencyCode}`;
+      // Unified-ledger direction semantics: internal transfers between in-scope
+      // wallets are P&L-neutral (no debit/credit, they never move the balance).
+      const dir = t.unifiedEntryDirection;
+      const isIncome = dir ? dir === 'inflow' : t.type === 'income';
+      const isExpense = dir ? dir === 'outflow' : (t.type === 'expense' || t.type === 'transfer');
+      const isNeutral = dir === 'internal';
+      const debitNum = isExpense && !isNeutral ? t.originalAmount : '';
+      const creditNum = isIncome && !isNeutral ? t.originalAmount : '';
+      const sign = isNeutral ? '' : (isIncome ? '+' : '-');
+      const walletDeductionStr = isNeutral
+        ? `تحويل داخلي (${t.originalAmount.toLocaleString()} ${t.currencyCode})`
+        : t.isCrossCurrencyWithWallet && t.walletDeductionAmount !== undefined
+          ? `${sign}${t.walletDeductionAmount.toLocaleString()} ${t.walletCurrencyCode}`
+          : `${sign}${t.originalAmount.toLocaleString()} ${t.currencyCode}`;
 
       txAoa.push([
         t.index,
@@ -390,8 +396,12 @@ export async function buildModernExcelWorkbook(model: ReportModel): Promise<any>
         ];
 
         group.transactions.forEach((t, idx) => {
-          const isIncome = t.type === 'income';
-          const isExpense = t.type === 'expense' || t.type === 'transfer';
+          // Direction-aware: internal transfers are neutral, incoming transfers
+          // (mirrored entries) are credits in this currency's stream.
+          const dir = t.unifiedEntryDirection;
+          const isIncome = dir ? dir === 'inflow' : t.type === 'income';
+          const isExpense = dir ? dir === 'outflow' : (t.type === 'expense' || t.type === 'transfer');
+          const isNeutral = dir === 'internal';
           curAoa.push([
             idx + 1,
             t.date,
@@ -399,8 +409,8 @@ export async function buildModernExcelWorkbook(model: ReportModel): Promise<any>
             t.note || t.categoryName,
             t.categoryName,
             t.walletName,
-            isExpense ? t.originalAmount : '',
-            isIncome ? t.originalAmount : '',
+            isExpense && !isNeutral ? t.originalAmount : '',
+            isIncome && !isNeutral ? t.originalAmount : '',
             t.currencyRunningBalance !== undefined ? Math.round(t.currencyRunningBalance) : '',
             t.conversionNote || ''
           ]);
@@ -884,9 +894,18 @@ export async function printOrShareFinancialReport(
     const dateStr = formatLocalDateOnly(new Date());
     const typeKey = model.reportType || 'summary';
 
+    // Professional file naming: THARI_<TYPE>_<SCOPE>_<DATE>.<ext>
+    // e.g. THARI_DETAILED_المحفظة-الرئيسية_2026-11-29.pdf / THARI_SUMMARY_3Wallets_...
+    const selWallets = model.scope?.selectedWallets || [];
+    const scopeTag = selWallets.length === 1
+      ? (selWallets[0].name.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'Wallet')
+      : selWallets.length > 1
+        ? `${selWallets.length}Wallets`
+        : 'AllWallets';
+
     if (preferredAction === 'excel') {
       const workbook = await buildModernExcelWorkbook(model);
-      const fileName = `THARI_${typeKey.toUpperCase()}_${dateStr}.xlsx`;
+      const fileName = `THARI_${typeKey.toUpperCase()}_${scopeTag}_${dateStr}.xlsx`;
       await exportAndShareXlsxFile(
         workbook,
         fileName,
@@ -906,7 +925,7 @@ export async function printOrShareFinancialReport(
 
     // Generate real A4 PDF blob for 'pdf' (download) or 'share' actions or mobile native
     const pdfBlob = await generatePdfBlobFromModel(model);
-    const fileName = `THARI_Report_${typeKey.toUpperCase()}_${dateStr}.pdf`;
+    const fileName = `THARI_${typeKey.toUpperCase()}_${scopeTag}_${dateStr}.pdf`;
     const dialogTitle = preferredAction === 'share'
       ? 'مشاركة التقرير المالي (PDF)'
       : 'تنزيل وحفظ التقرير المالي (PDF)';
