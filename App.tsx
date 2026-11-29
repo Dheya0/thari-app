@@ -2111,7 +2111,7 @@ const App: React.FC = () => {
                     setShowSmartAlertsDrawer(true);
                   }}
                   aria-label="مركز التنبيهات الذكية الاستباقية"
-                  className="relative p-2 rounded-xl border border-white/10 text-slate-300 bg-white/5 hover:bg-white/10 hover:text-[#D9B978] transition-all shrink-0 active:scale-95 cursor-pointer flex items-center justify-center min-w-[44px] min-h-[44px]"
+                  className="relative p-2 rounded-xl border border-white/10 text-slate-300 bg-white/5 hover:bg-white/10 hover:text-[#D9B978] transition-all shrink-0 active:scale-95 cursor-pointer flex items-center justify-center min-w-[44px] min-h-[44px] md:hidden"
                   title="مركز التنبيهات الذكية الاستباقية"
                 >
                   <Bell size={15} className="sm:w-4 sm:h-4 text-[#D9B978]" />
@@ -2132,7 +2132,7 @@ const App: React.FC = () => {
                     showToast(nextLang === 'en' ? 'Switched to English' : 'تم التحويل إلى اللغة العربية', 'success');
                   }}
                   aria-label={state.language === 'en' ? 'Switch to Arabic' : 'Switch to English'}
-                  className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#141B24]/90 hover:bg-[#1C2633] border border-white/10 hover:border-[#D9B978] text-white transition-all text-xs shadow-xs active:scale-95 group shrink-0 cursor-pointer ring-1 ring-white/5 min-w-[44px] min-h-[44px]"
+                  className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#141B24]/90 hover:bg-[#1C2633] border border-white/10 hover:border-[#D9B978] text-white transition-all text-xs shadow-xs active:scale-95 group shrink-0 cursor-pointer ring-1 ring-white/5 min-w-[44px] min-h-[44px] md:hidden"
                   title={state.language === 'en' ? 'التحويل إلى العربية' : 'Switch to English'}
                 >
                   <Globe size={12} className="text-[#D9B978] hidden sm:inline" />
@@ -2149,7 +2149,7 @@ const App: React.FC = () => {
                     setShowToolsHub(true);
                   }}
                   aria-label="مركز الأدوات والخيارات المهمة"
-                  className="relative flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#D9B978]/35 text-[#F4F1EA] bg-[#141B24]/90 hover:bg-[#1C2633] hover:border-[#D9B978] transition-all shrink-0 active:scale-95 cursor-pointer min-w-[44px] min-h-[44px]"
+                  className="relative flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#D9B978]/35 text-[#F4F1EA] bg-[#141B24]/90 hover:bg-[#1C2633] hover:border-[#D9B978] transition-all shrink-0 active:scale-95 cursor-pointer min-w-[44px] min-h-[44px] md:hidden"
                   title="مركز الأدوات والخيارات المهمة"
                 >
                   <Sparkles size={15} className="sm:w-4 sm:h-4 text-[#D9B978]" />
@@ -2425,7 +2425,7 @@ const App: React.FC = () => {
                               NativeHaptics.selection().catch(() => {});
                               setShowReportModal(true);
                             }}
-                            className="flex items-center gap-1.5 py-2.5 px-4 rounded-2xl bg-[#D9B978]/15 hover:bg-[#D9B978]/25 border border-[#D9B978]/40 text-[#D9B978] text-xs font-black transition-all active:scale-95 cursor-pointer shrink-0"
+                            className="flex items-center gap-1.5 py-2.5 px-4 rounded-2xl bg-[#D9B978]/15 hover:bg-[#D9B978]/25 border border-[#D9B978]/40 text-[#D9B978] text-xs font-black transition-all active:scale-95 cursor-pointer shrink-0 md:hidden"
                             title={activeLanguage === 'en' ? 'Download Financial Report (PDF / Excel)' : 'تنزيل وتحميل التقارير المالية (PDF / Excel)'}
                           >
                             <FileDown size={16} strokeWidth={2.5} />

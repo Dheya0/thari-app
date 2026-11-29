@@ -302,7 +302,7 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
                 NativeHaptics.selection().catch(() => {});
                 onOpenReports();
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D9B978]/15 hover:bg-[#D9B978]/25 border border-[#D9B978]/40 text-[#D9B978] text-xs font-black transition-all active:scale-95 cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D9B978]/15 hover:bg-[#D9B978]/25 border border-[#D9B978]/40 text-[#D9B978] text-xs font-black transition-all active:scale-95 cursor-pointer md:hidden"
               title={isEn ? 'Download Financial Report (PDF / Excel)' : 'تنزيل وتحميل التقارير المالية (PDF / Excel)'}
             >
               <FileDown size={14} strokeWidth={2.5} />
