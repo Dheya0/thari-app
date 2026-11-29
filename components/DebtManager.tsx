@@ -150,6 +150,10 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
   const [copiedSuccess, setCopiedSuccess] = useState(false);
 
   const handleDebtBack = (): boolean => {
+    if (voucherTarget) {
+      setVoucherTarget(null);
+      return true;
+    }
     if (reminderModalData) {
       setReminderModalData(null);
       return true;
@@ -170,6 +174,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
   };
 
   const hasDebtSubViewOpen = Boolean(
+    voucherTarget ||
     reminderModalData ||
     historyModalDebt ||
     expandedPersonName ||
@@ -657,7 +662,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
                       </span>
                     </div>
                     <p className="text-[11px] font-black text-[#D9B978] mt-0.5">
-                      {calc.remainingAmount.toLocaleString()} <span className="text-[9px] opacity-80">{getDebtCurrencySymbol(debt.currency)}</span>
+                      {calc.remainingAmount.toLocaleString()} <span className="text-[10px] opacity-80">{getDebtCurrencySymbol(debt.currency)}</span>
                       <span className="text-[10px] text-slate-500 font-bold ms-1.5">
                         ({debt.type === 'to_me' ? (isRtl ? 'مستحق لك' : 'Receivable') : (isRtl ? 'التزام عليك' : 'Payable')})
                       </span>
@@ -894,7 +899,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
                       }`}>
                         {formatFinancialNumber(calc.remainingAmount)} <span className="text-[10px] opacity-70">{getDebtCurrencySymbol(debt.currency)}</span>
                       </p>
-                      <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">
+                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">
                         {t.remainingBalance}
                       </p>
                     </div>
@@ -902,15 +907,15 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
 
                   <div className="grid grid-cols-3 gap-2 mt-3.5 p-2.5 bg-[#0A0D10] rounded-2xl border border-white/5 text-center text-xs font-numeric">
                     <div>
-                      <span className="text-[9px] font-bold text-slate-500 block mb-0.5">{t.originalAmount}</span>
+                      <span className="text-[10px] font-bold text-slate-500 block mb-0.5">{t.originalAmount}</span>
                       <span className="font-black text-white">{formatFinancialNumber(calc.originalAmount)} {getDebtCurrencySymbol(debt.currency)}</span>
                     </div>
                     <div className="border-inline border-white/5 px-1">
-                      <span className="text-[9px] font-bold text-slate-500 block mb-0.5">{t.paidAmount} ({formatFinancialNumber(Math.round(calc.progressPercent))}%)</span>
+                      <span className="text-[10px] font-bold text-slate-500 block mb-0.5">{t.paidAmount} ({formatFinancialNumber(Math.round(calc.progressPercent))}%)</span>
                       <span className="font-black text-[#D9B978]">{formatFinancialNumber(calc.paidAmount)} {getDebtCurrencySymbol(debt.currency)}</span>
                     </div>
                     <div>
-                      <span className="text-[9px] font-bold text-slate-500 block mb-0.5">{t.remainingBalance}</span>
+                      <span className="text-[10px] font-bold text-slate-500 block mb-0.5">{t.remainingBalance}</span>
                       <span className={`font-black ${debt.type === 'to_me' ? 'text-emerald-400' : 'text-rose-400'}`}>
                         {formatFinancialNumber(calc.remainingAmount)} {getDebtCurrencySymbol(debt.currency)}
                       </span>
@@ -970,7 +975,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
                             : `Recorded: ${debt.foreignAmount} ${debt.foreignCurrency} @ ${debt.exchangeRate?.toLocaleString()} • Total: ${calc.originalAmount.toLocaleString()} ${getDebtCurrencySymbol(debt.currency)}`)}
                         </p>
                       </div>
-                      <span className="text-[9px] font-black text-slate-300 bg-white/5 px-2 py-0.5 rounded-md border border-white/10 self-start sm:self-auto shrink-0">
+                      <span className="text-[10px] font-black text-slate-300 bg-white/5 px-2 py-0.5 rounded-md border border-white/10 self-start sm:self-auto shrink-0">
                         {isRtl ? '🔒 مثبت وموثق' : '🔒 Rate Locked'}
                       </span>
                     </div>
@@ -1001,11 +1006,11 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
                                   <p className={`text-xs font-bold ${inst.isPaid ? 'text-emerald-400' : 'text-white'}`}>
                                     {inst.amount.toLocaleString()} {debt.currency || currencySymbol}
                                   </p>
-                                  <p className="text-[9px] text-slate-500">{isRtl ? 'تاريخ' : 'Date'}: {inst.dueDate}</p>
+                                  <p className="text-[10px] text-slate-500">{isRtl ? 'تاريخ' : 'Date'}: {inst.dueDate}</p>
                                 </div>
                               </div>
                               {inst.isPaid ? (
-                                <span className="text-[9px] font-bold text-emerald-400 flex items-center gap-1">
+                                <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
                                   <CheckCircle size={13} /> {isRtl ? 'مسدد' : 'Paid'}
                                 </span>
                               ) : (
@@ -1139,7 +1144,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
                         <div className="flex items-center gap-2">
                           <h4 className="font-black text-white text-base">{person.personName}</h4>
                           {person.personTag && (
-                            <span className="text-[9px] font-bold text-slate-400 bg-[#0A0D10] px-2 py-0.5 rounded-md border border-white/5">
+                            <span className="text-[10px] font-bold text-slate-400 bg-[#0A0D10] px-2 py-0.5 rounded-md border border-white/5">
                               {person.personTag === 'customer' ? (isRtl ? 'عميل' : 'Customer') : person.personTag === 'supplier' ? (isRtl ? 'مورد' : 'Supplier') : (isRtl ? 'فرد' : 'Individual')}
                             </span>
                           )}
@@ -1151,7 +1156,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
                     </div>
 
                     <div className="text-start sm:text-end">
-                      <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest block mb-0.5">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-0.5">
                         {isRtl ? 'صافي المعاملة والحساب' : 'Net Account'}
                       </span>
                       <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl font-black text-xs sm:text-sm ${
@@ -1243,7 +1248,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
                                   <span className="font-bold text-white">
                                     {d.type === 'to_me' ? t.debtIOWin : t.debtOwesYou}
                                   </span>
-                                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                                     calc.status === 'settled' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
                                   }`}>
                                     {calc.statusLabel}
@@ -1296,7 +1301,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
           onClick={(e) => { if (e.target === e.currentTarget) setHistoryModalDebt(null); }}
         >
           <div 
-            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/10 overflow-hidden max-h-[90vh] sm:max-h-[85vh] flex flex-col min-h-0 text-start my-auto" 
+            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/10 overflow-hidden max-h-[90dvh] sm:max-h-[85dvh] flex flex-col min-h-0 text-start my-auto" 
             dir={isRtl ? 'rtl' : 'ltr'}
             onClick={e => e.stopPropagation()}
           >
@@ -1379,7 +1384,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
           onClick={(e) => { if (e.target === e.currentTarget) setReminderModalData(null); }}
         >
           <div 
-            className="bg-[#11161C] w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-6 shadow-2xl border border-[#D9B978]/30 overflow-hidden max-h-[90vh] sm:max-h-[85vh] flex flex-col min-h-0 text-start relative my-auto" 
+            className="bg-[#11161C] w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-6 shadow-2xl border border-[#D9B978]/30 overflow-hidden max-h-[90dvh] sm:max-h-[85dvh] flex flex-col min-h-0 text-start relative my-auto" 
             dir={isRtl ? 'rtl' : 'ltr'}
             onClick={e => e.stopPropagation()}
           >
@@ -1474,7 +1479,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
               <div className="space-y-1">
                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 flex items-center justify-between">
                   <span>{isRtl ? 'رقم هاتف المستلم (لإرسال واتساب / SMS)' : 'Recipient Phone Number'}</span>
-                  <span className="text-[9px] text-[#D9B978]">{isRtl ? 'مع رمز الدولة' : 'With Country Code'}</span>
+                  <span className="text-[10px] text-[#D9B978]">{isRtl ? 'مع رمز الدولة' : 'With Country Code'}</span>
                 </label>
                 <div className="relative">
                   <Phone size={14} className={`absolute ${isRtl ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 text-slate-500`} />

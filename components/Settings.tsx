@@ -29,7 +29,7 @@ const Modal = ({ title, children, onClose }: { title: string, children?: React.R
             }}
         >
             <div 
-                className="bg-[#11161C] w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl border border-white/10 flex flex-col max-h-[90vh] sm:max-h-[85vh] overflow-hidden my-auto"
+                className="bg-[#11161C] w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl border border-white/10 flex flex-col max-h-[90dvh] sm:max-h-[85dvh] overflow-hidden my-auto"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="flex justify-between items-center mb-4 sm:mb-6 shrink-0 pb-3 border-b border-white/5">
@@ -981,9 +981,9 @@ export default function Settings({
                     <InputField label={t.categoryName} value={categoryData.name} onChange={(v: string) => setCategoryData({...categoryData, name: v})} placeholder={t.categoryPlaceholder} />
                     <div className="space-y-3">
                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">{t.icon}</label>
-                        <div className="grid grid-cols-5 gap-3 max-h-40 overflow-y-auto no-scrollbar p-1">
+                        <div className="grid grid-cols-4 xs:grid-cols-5 gap-2 xs:gap-3 max-h-40 overflow-y-auto no-scrollbar p-1">
                             {ICONS.map(icon => (
-                                <button key={icon} type="button" onClick={() => setCategoryData({...categoryData, icon})} className={`w-12 h-12 rounded-xl flex items-center justify-center border transition-all ${categoryData.icon === icon ? 'border-[#D9B978] bg-[#D9B978]/10 text-[#D9B978]' : 'border-white/5 text-slate-400'}`}>
+                                <button key={icon} type="button" onClick={() => setCategoryData({...categoryData, icon})} className={`w-full max-w-12 aspect-square mx-auto rounded-xl flex items-center justify-center border transition-all ${categoryData.icon === icon ? 'border-[#D9B978] bg-[#D9B978]/10 text-[#D9B978]' : 'border-white/5 text-slate-400'}`}>
                                     {getIcon(icon, 20)}
                                 </button>
                             ))}
@@ -1535,7 +1535,7 @@ export default function Settings({
                         <Mail size={12} className="text-[#D9B978]" /> {t.registeredEmailBackup}
                       </label>
                       {appState?.lastBackupDate && (
-                        <span className="text-[9px] font-bold text-slate-500">
+                        <span className="text-[10px] font-bold text-slate-500">
                           {t.lastBackup} {new Date(appState.lastBackupDate).toLocaleDateString('ar-SA')}
                         </span>
                       )}
@@ -1819,39 +1819,53 @@ export default function Settings({
             <div className="space-y-5 divide-y divide-white/5">
                 {/* Haptic Vibrations Toggle */}
                 <div className="space-y-2">
-                    <div className="flex justify-between items-center bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5">
-                        <div className="space-y-0.5">
-                            <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-2">
-                                <Smartphone size={14} className="text-[#D9B978]" />
-                                {localLanguage === 'en' ? 'Touch & Button Haptics' : 'اهتزازات اللمس والتفاعل (Haptic)'}
-                            </label>
-                            <p className="text-[9px] text-slate-500 font-bold">
-                                {localLanguage === 'en' ? 'Subtle tactile feedback on taps and transactions' : 'اهتزازات فيزيائية خفيفة عند الضغط وتسجيل العمليات'}
-                            </p>
-                        </div>
-                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 cursor-pointer transition-all ${isHapticsActive ? 'bg-[#D9B978]' : 'bg-slate-700'}`} onClick={() => {
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isHapticsActive}
+                        aria-label={localLanguage === 'en' ? 'Touch & button haptics' : 'اهتزازات اللمس والتفاعل'}
+                        onClick={() => {
                             const next = !isHapticsActive;
                             setIsHapticsActive(next);
                             NativeHaptics.setEnabled(next);
                             if (next) NativeHaptics.impact('LIGHT');
                             showToast(next ? (localLanguage === 'en' ? 'Haptics enabled' : 'تم تفعيل اهتزازات اللمس') : (localLanguage === 'en' ? 'Haptics muted' : 'تم تعطيل الاهتزازات'));
-                        }}>
+                        }}
+                        className="w-full flex justify-between items-center gap-3 bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5 text-start cursor-pointer transition-colors hover:border-white/10"
+                    >
+                        <div className="space-y-0.5">
+                            <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-2">
+                                <Smartphone size={14} className="text-[#D9B978]" />
+                                {localLanguage === 'en' ? 'Touch & Button Haptics' : 'اهتزازات اللمس والتفاعل (Haptic)'}
+                            </span>
+                            <p className="text-[10px] text-slate-500 font-bold">
+                                {localLanguage === 'en' ? 'Subtle tactile feedback on taps and transactions' : 'اهتزازات فيزيائية خفيفة عند الضغط وتسجيل العمليات'}
+                            </p>
+                        </div>
+                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 transition-all shrink-0 ${isHapticsActive ? 'bg-[#D9B978]' : 'bg-slate-700'}`}>
                             <div className={`w-4 h-4 bg-[#0A0D10] rounded-full shadow-md transition-transform ${isHapticsActive ? 'translate-x-6' : 'translate-x-0'}`} />
                         </div>
-                    </div>
+                    </button>
                 </div>
 
                 <div className="pt-4 space-y-2">
-                    <div className="flex justify-between items-center bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5">
-                        <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-2"><Plane size={14} className="text-[#D9B978]" /> {t.travelMode}</label>
-                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 cursor-pointer transition-all ${isTravelMode ? 'bg-[#D9B978]' : 'bg-slate-700'}`} onClick={() => {
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isTravelMode}
+                        aria-label={t.travelMode}
+                        onClick={() => {
                             const newVal = !isTravelMode;
                             setIsTravelMode(newVal);
-                          onUpdateSettings({ isTravelMode: newVal, showSeparateCurrencies: newVal });
-                        }}>
+                            onUpdateSettings({ isTravelMode: newVal, showSeparateCurrencies: newVal });
+                        }}
+                        className="w-full flex justify-between items-center gap-3 bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5 text-start cursor-pointer transition-colors hover:border-white/10"
+                    >
+                        <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-2"><Plane size={14} className="text-[#D9B978]" /> {t.travelMode}</span>
+                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 transition-all shrink-0 ${isTravelMode ? 'bg-[#D9B978]' : 'bg-slate-700'}`}>
                             <div className={`w-4 h-4 bg-[#0A0D10] rounded-full shadow-md transition-transform ${isTravelMode ? 'translate-x-6' : 'translate-x-0'}`} />
                         </div>
-                    </div>
+                    </button>
                 </div>
 
                 <div className="pt-4 space-y-2">
@@ -1867,9 +1881,12 @@ export default function Settings({
                 </div>
 
                 <div className="pt-4 space-y-3">
-                    <div className="flex justify-between items-center bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5">
-                        <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-2"><Lock size={14} className="text-[#D9B978]" /> {t.secretPinCode}</label>
-                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 cursor-pointer transition-all ${isSecurityEnabled ? 'bg-[#D9B978]' : 'bg-slate-700'}`} onClick={() => {
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isSecurityEnabled}
+                        aria-label={t.secretPinCode}
+                        onClick={() => {
                             const nextState = !isSecurityEnabled;
                             setIsSecurityEnabled(nextState);
                             if (!nextState) {
@@ -1877,10 +1894,14 @@ export default function Settings({
                               onUpdateSettings({ pin: null, isLocked: false });
                               showToast(t.lockCancelled);
                             }
-                        }}>
+                        }}
+                        className="w-full flex justify-between items-center gap-3 bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5 text-start cursor-pointer transition-colors hover:border-white/10"
+                    >
+                        <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-2"><Lock size={14} className="text-[#D9B978]" /> {t.secretPinCode}</span>
+                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 transition-all shrink-0 ${isSecurityEnabled ? 'bg-[#D9B978]' : 'bg-slate-700'}`}>
                             <div className={`w-4 h-4 bg-[#0A0D10] rounded-full shadow-md transition-transform ${isSecurityEnabled ? 'translate-x-6' : 'translate-x-0'}`} />
                         </div>
-                    </div>
+                    </button>
                     {isSecurityEnabled && (
                         <div className="space-y-2">
                           <input 
@@ -1906,18 +1927,25 @@ export default function Settings({
                 </div>
 
                 <div className="pt-4 space-y-2">
-                    <div className="flex justify-between items-center bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5">
-                        <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-2"><Fingerprint size={14} className="text-emerald-400" /> {t.unlockWithBiometric}</label>
-                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 cursor-pointer transition-all ${isBiometricEnabled ? 'bg-emerald-500' : 'bg-slate-700'}`} onClick={() => {
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isBiometricEnabled}
+                        aria-label={t.unlockWithBiometric}
+                        onClick={() => {
                             const nextBio = !isBiometricEnabled;
                             setIsBiometricEnabled(nextBio);
                             setLocalRequireBiometricOnOpen(nextBio);
                             onUpdateSettings({ isBiometricEnabled: nextBio, requireBiometricOnOpen: nextBio });
                             showToast(nextBio ? t.biometricEnabled : t.biometricDisabled);
-                        }}>
+                        }}
+                        className="w-full flex justify-between items-center gap-3 bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5 text-start cursor-pointer transition-colors hover:border-white/10"
+                    >
+                        <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-2"><Fingerprint size={14} className="text-emerald-400" /> {t.unlockWithBiometric}</span>
+                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 transition-all shrink-0 ${isBiometricEnabled ? 'bg-emerald-500' : 'bg-slate-700'}`}>
                             <div className={`w-4 h-4 bg-[#0A0D10] rounded-full shadow-md transition-transform ${isBiometricEnabled ? 'translate-x-6' : 'translate-x-0'}`} />
                         </div>
-                    </div>
+                    </button>
                 </div>
 
                 {(isSecurityEnabled || isBiometricEnabled) && (
@@ -2048,14 +2076,20 @@ export default function Settings({
          >
             <div className="space-y-4">
                 <div className="space-y-3">
-                    <div className="flex justify-between items-center bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5">
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={debtAlertsEnabled}
+                        onClick={() => setDebtAlertsEnabled(!debtAlertsEnabled)}
+                        className="w-full flex justify-between items-center gap-3 bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5 text-start cursor-pointer transition-colors hover:border-white/10"
+                    >
                         <div className="text-start">
                             <p className="text-[11px] font-bold text-white">{t.debtAlerts}</p>
                         </div>
-                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 cursor-pointer transition-all ${debtAlertsEnabled ? 'bg-[#D9B978]' : 'bg-slate-700'}`} onClick={() => setDebtAlertsEnabled(!debtAlertsEnabled)}>
+                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 transition-all shrink-0 ${debtAlertsEnabled ? 'bg-[#D9B978]' : 'bg-slate-700'}`}>
                             <div className={`w-4 h-4 bg-[#0A0D10] rounded-full shadow-md transition-transform ${debtAlertsEnabled ? 'translate-x-6' : 'translate-x-0'}`} />
                         </div>
-                    </div>
+                    </button>
                 </div>
             </div>
          </AccordionItem>
@@ -2303,7 +2337,7 @@ export default function Settings({
                 ? 'All financial summaries, reports, and consolidated liquidity figures will be converted and displayed in this primary currency.'
                 : 'سيتم تحويل وعرض كافة الإجماليات، التقارير، والمركز المالي بهذه العملة المرجعية الأساسية.'}
             </p>
-            <div className="grid gap-2 max-h-[50vh] overflow-y-auto no-scrollbar py-1">
+            <div className="grid gap-2 max-h-[50dvh] overflow-y-auto no-scrollbar py-1">
               {safeCurrencies.map(c => {
                 const loc = getLocalizedCurrency(c.code, c.name, c.symbol, localLanguage || 'ar');
                 const isSelected = currency?.code === c.code;

@@ -181,7 +181,7 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-2xl my-auto max-h-[90vh] sm:max-h-[85vh] flex flex-col shadow-2xl overflow-hidden text-start"
+        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-2xl my-auto max-h-[90dvh] sm:max-h-[85dvh] flex flex-col shadow-2xl overflow-hidden text-start"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}

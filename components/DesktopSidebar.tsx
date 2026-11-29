@@ -152,7 +152,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
   return (
     <aside
-      className={`hidden md:flex flex-col shrink-0 h-screen sticky top-0 z-30 transition-all duration-300 ease-in-out border-${isRtl ? 'l' : 'r'} border-white/[0.07] bg-[#0A0D10]/95 backdrop-blur-2xl select-none shadow-[0_0_50px_rgba(0,0,0,0.6)] ${
+      className={`hidden md:flex flex-col shrink-0 h-screen sticky top-0 z-30 transition-all duration-300 ease-in-out border-s border-white/[0.07] bg-[#0A0D10]/95 backdrop-blur-2xl select-none shadow-[0_0_50px_rgba(0,0,0,0.6)] ${
         isCollapsed ? 'w-[78px]' : 'w-[268px]'
       }`}
       aria-label="قائمة التنقل الجانبية"
@@ -167,7 +167,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 <span className="font-black text-lg tracking-tight text-[#F7F1E6]">
                   {isEn ? 'THARI' : 'ثـري'}
                 </span>
-                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-[#D9B978]/15 text-[#D9B978] border border-[#D9B978]/30">
+                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full bg-[#D9B978]/15 text-[#D9B978] border border-[#D9B978]/30">
                   PRO
                 </span>
               </div>
@@ -195,7 +195,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             >
               <Bell size={15} />
               {alertsCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white font-mono text-[9px] font-black flex items-center justify-center shadow-xs">
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white font-mono text-[10px] font-black flex items-center justify-center shadow-xs">
                   {alertsCount}
                 </span>
               )}

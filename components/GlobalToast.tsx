@@ -50,7 +50,7 @@ export const GlobalToast: React.FC<GlobalToastProps> = ({ toast, onDismiss }) =>
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.94 }}
             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="pointer-events-auto max-w-md w-full sm:w-auto min-w-[300px] flex items-center justify-between gap-3 px-4 py-3 bg-[#11161C]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_15px_40px_rgba(0,0,0,0.6)] ring-1 ring-white/10"
+            className="pointer-events-auto max-w-md w-full sm:w-auto sm:min-w-[300px] flex items-center justify-between gap-3 px-4 py-3 bg-[#11161C]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_15px_40px_rgba(0,0,0,0.6)] ring-1 ring-white/10"
             role="alert"
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -88,7 +88,7 @@ export const GlobalToast: React.FC<GlobalToastProps> = ({ toast, onDismiss }) =>
                       onDismiss();
                     }
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-[#D9B978]/15 hover:bg-[#D9B978]/25 text-[#D9B978] border border-[#D9B978]/30 text-xs font-black transition-all active:scale-95 shadow-xs"
+                  className="px-3 py-2 rounded-xl bg-[#D9B978]/15 hover:bg-[#D9B978]/25 text-[#D9B978] border border-[#D9B978]/30 text-xs font-black transition-all active:scale-95 shadow-xs"
                 >
                   {toast.action.label}
                 </button>
@@ -97,7 +97,7 @@ export const GlobalToast: React.FC<GlobalToastProps> = ({ toast, onDismiss }) =>
               <button
                 type="button"
                 onClick={onDismiss}
-                className="p-1.5 rounded-xl hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                className="p-2.5 -me-1 rounded-xl hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
                 title="إغلاق الإشعار"
               >
                 <X size={15} />

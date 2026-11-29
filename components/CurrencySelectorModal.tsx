@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, Search, X, SlidersHorizontal, Coins, Globe } from 'lucide-react';
@@ -40,17 +40,6 @@ export const CurrencySelectorModal: React.FC<CurrencySelectorModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const modalRef = useRef<HTMLDivElement>(null);
   const isAr = language === 'ar';
-
-  // Close on Escape
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   // Selected currency localized info
   const selectedInfo = useMemo(() => {
@@ -119,7 +108,7 @@ export const CurrencySelectorModal: React.FC<CurrencySelectorModalProps> = ({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: -10 }}
           transition={{ duration: 0.2 }}
-          className="relative w-full max-w-md bg-[#0F141C] border border-[#D9B978]/30 rounded-2xl md:rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] overflow-hidden z-10 flex flex-col max-h-[90vh] sm:max-h-[85vh] font-sans my-auto"
+          className="relative w-full max-w-md bg-[#0F141C] border border-[#D9B978]/30 rounded-2xl md:rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] overflow-hidden z-10 flex flex-col max-h-[90dvh] sm:max-h-[85dvh] font-sans my-auto"
         >
           {/* Header */}
           <div className="p-4 sm:p-5 border-b border-white/[0.08] flex items-center justify-between bg-[#141B24]">
@@ -189,7 +178,7 @@ export const CurrencySelectorModal: React.FC<CurrencySelectorModalProps> = ({
           </div>
 
           {/* Currencies List */}
-          <div className="p-3 sm:p-5 overflow-y-auto space-y-2 max-h-[50vh] divide-y divide-white/[0.04] no-scrollbar">
+          <div className="p-3 sm:p-5 overflow-y-auto space-y-2 max-h-[50dvh] divide-y divide-white/[0.04] no-scrollbar">
             {filteredCurrencies.length === 0 ? (
               <div className="py-8 text-center text-slate-400 text-xs">
                 {t?.noMatchingCurrencies || (isAr ? 'لا توجد عملة مطابقة لبحثك' : 'No currencies match your search')}

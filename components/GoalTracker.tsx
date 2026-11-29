@@ -229,7 +229,7 @@ const GoalTracker: React.FC<GoalTrackerProps> = ({
               {!isCompleted && (
                 <div className="bg-[#0A0D10] rounded-2xl p-3.5 border border-[#D9B978]/20 relative group">
                   <div className="flex items-center justify-between mb-1.5">
-                     <span className="text-[9px] font-bold text-[#D9B978] uppercase tracking-wider flex items-center gap-1.5">
+                     <span className="text-[10px] font-bold text-[#D9B978] uppercase tracking-wider flex items-center gap-1.5">
                         <Compass size={12} /> {t.goalAdviceTitle}
                      </span>
                   </div>
@@ -250,13 +250,13 @@ const GoalTracker: React.FC<GoalTrackerProps> = ({
           onClick={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}
         >
           <div 
-            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl relative flex flex-col min-h-0 border border-white/10 max-h-[90vh] sm:max-h-[85vh] my-auto overflow-hidden" 
+            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl relative flex flex-col min-h-0 border border-white/10 max-h-[90dvh] sm:max-h-[85dvh] my-auto overflow-hidden" 
             dir={isRtl ? 'rtl' : 'ltr'}
             onClick={e => e.stopPropagation()}
           >
             <div className="flex justify-between items-center mb-4 shrink-0 pb-3 border-b border-white/10">
               <h3 className="text-base sm:text-lg font-bold text-[#F4F1EA]">{t.newGoal}</h3>
-              <button onClick={() => setShowAdd(false)} className="p-2 bg-white/5 rounded-xl text-slate-400 hover:text-white transition-all"><X size={18} /></button>
+              <button onClick={() => setShowAdd(false)} className="p-3 bg-white/5 rounded-xl text-slate-400 hover:text-white transition-all"><X size={18} /></button>
             </div>
             <div 
               className="flex-1 overflow-y-auto custom-scrollbar space-y-4 min-h-0 pr-1 pl-1 pb-6 overscroll-contain"
@@ -301,7 +301,7 @@ const GoalTracker: React.FC<GoalTrackerProps> = ({
           onClick={(e) => { if (e.target === e.currentTarget) { setDepositGoalId(null); setDepositAmount(''); } }}
         >
           <div 
-            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl relative flex flex-col min-h-0 border border-white/10 max-h-[90vh] sm:max-h-[85vh] my-auto overflow-hidden" 
+            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl relative flex flex-col min-h-0 border border-white/10 max-h-[90dvh] sm:max-h-[85dvh] my-auto overflow-hidden" 
             dir={isRtl ? 'rtl' : 'ltr'}
             onClick={e => e.stopPropagation()}
           >
@@ -310,7 +310,7 @@ const GoalTracker: React.FC<GoalTrackerProps> = ({
                 <h3 className="text-base sm:text-lg font-bold text-[#F4F1EA]">{isRtl ? 'إيداع في الهدف' : 'Deposit into Goal'}</h3>
                 <p className="text-xs text-[#D9B978] mt-0.5">{activeDepositGoal.name}</p>
               </div>
-              <button onClick={() => { setDepositGoalId(null); setDepositAmount(''); }} className="p-2 bg-white/5 rounded-xl text-slate-400 hover:text-white transition-all"><X size={18} /></button>
+              <button onClick={() => { setDepositGoalId(null); setDepositAmount(''); }} className="p-3 bg-white/5 rounded-xl text-slate-400 hover:text-white transition-all"><X size={18} /></button>
             </div>
             
             <div className="space-y-4 flex-1 overflow-y-auto custom-scrollbar pb-6 overscroll-contain">
@@ -383,7 +383,7 @@ const GoalTracker: React.FC<GoalTrackerProps> = ({
           onClick={(e) => { if (e.target === e.currentTarget) { setWithdrawGoalId(null); setWithdrawAmount(''); } }}
         >
           <div 
-            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl relative flex flex-col min-h-0 border border-white/10 max-h-[90vh] sm:max-h-[85vh] my-auto overflow-hidden" 
+            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl relative flex flex-col min-h-0 border border-white/10 max-h-[90dvh] sm:max-h-[85dvh] my-auto overflow-hidden" 
             dir={isRtl ? 'rtl' : 'ltr'}
             onClick={e => e.stopPropagation()}
           >

@@ -130,7 +130,7 @@ export const ToolsHubModal: React.FC<ToolsHubModalProps> = ({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.96, y: 12 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="relative w-full max-w-xl bg-[#0F141C] border border-white/15 rounded-3xl p-5 sm:p-7 shadow-[0_25px_60px_rgba(0,0,0,0.75)] text-start overflow-hidden flex flex-col my-auto max-h-[90vh] sm:max-h-[85vh]"
+          className="relative w-full max-w-xl bg-[#0F141C] border border-white/15 rounded-3xl p-5 sm:p-7 shadow-[0_25px_60px_rgba(0,0,0,0.75)] text-start overflow-hidden flex flex-col my-auto max-h-[90dvh] sm:max-h-[85dvh]"
           onClick={e => e.stopPropagation()}
         >
           {/* Header */}

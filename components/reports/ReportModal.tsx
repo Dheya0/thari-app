@@ -435,7 +435,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        className={`w-full ${showPreview ? 'max-w-4xl' : 'max-w-2xl'} bg-[#11161C] border border-white/10 rounded-3xl overflow-hidden shadow-2xl flex flex-col my-auto max-h-[90vh] sm:max-h-[85vh] text-[#F4F1EA] transition-all duration-200`}
+        className={`w-full ${showPreview ? 'max-w-4xl' : 'max-w-2xl'} bg-[#11161C] border border-white/10 rounded-3xl overflow-hidden shadow-2xl flex flex-col my-auto max-h-[90dvh] sm:max-h-[85dvh] text-[#F4F1EA] transition-all duration-200`}
         dir="rtl"
         onClick={e => e.stopPropagation()}
       >
@@ -475,7 +475,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 onClose();
               }
             }}
-            className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white active:scale-90 transition-all"
+            className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white active:scale-90 transition-all"
             aria-label="إغلاق"
             title="إغلاق"
           >
@@ -541,11 +541,13 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 </div>
               </div>
 
-              <div 
-                className="rounded-2xl border border-slate-300 overflow-hidden shadow-2xl bg-white origin-top transition-transform duration-200"
-                style={{ transform: previewZoom !== 100 ? `scale(${previewZoom / 100})` : undefined }}
-              >
-                <FinancialReportDocument model={reportModel} />
+              <div className="overflow-x-auto custom-scrollbar overscroll-x-contain">
+                <div
+                  className="rounded-2xl border border-slate-300 shadow-2xl bg-white transition-[width] duration-200"
+                  style={{ width: `${previewZoom}%` }}
+                >
+                  <FinancialReportDocument model={reportModel} />
+                </div>
               </div>
             </div>
           </div>

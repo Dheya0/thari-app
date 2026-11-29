@@ -183,7 +183,7 @@ export const CurrencyOnboardingModal: React.FC<CurrencyOnboardingModalProps> = (
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 30 }}
-          className="bg-[#11161C] border border-white/10 rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[92vh] overflow-hidden"
+          className="bg-[#11161C] border border-white/10 rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden"
         >
           {/* Top Header */}
           <div className="px-5 py-4 bg-[#0A0D10] border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
@@ -407,7 +407,7 @@ export const CurrencyOnboardingModal: React.FC<CurrencyOnboardingModalProps> = (
                               ({curr.code})
                             </span>
                             {isBase && (
-                              <span className="text-[9px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.2 rounded border border-emerald-500/30">
+                              <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.2 rounded border border-emerald-500/30">
                                 {isAr ? 'الأساسية' : 'Base'}
                               </span>
                             )}

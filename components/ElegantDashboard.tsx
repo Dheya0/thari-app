@@ -759,7 +759,7 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
                 className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-slate-300 hover:text-[#D9B978] flex items-center gap-1.5 font-bold cursor-pointer active:scale-95"
               >
                 <SettingsIcon size={13} className="text-[#D9B978]" />
-                <span>{isEn ? 'Manage Wallets' : 'إدارة المحافظ'}</span>
+                <span className="hidden xs:inline">{isEn ? 'Manage Wallets' : 'إدارة المحافظ'}</span>
               </button>
             )}
           </div>
@@ -844,12 +844,12 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
         </div>
 
         <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5 p-4 sm:p-5 rounded-2xl bg-[#141A21] border border-white/10">
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <span className="text-xs text-slate-400 font-bold flex items-center gap-1">
               <ArrowUpRight size={14} className="text-[#8EB9A7]" />
               <span>{t.income}</span>
             </span>
-            <div className="text-sm sm:text-lg font-black text-[#8EB9A7] font-numeric tracking-tight">
+            <div className="text-sm sm:text-lg font-black text-[#8EB9A7] font-numeric tracking-tight truncate">
               {displayFinancialValue(monthlyIncome, true)}
               <span className="text-[10px] sm:text-xs text-[#8EB9A7]/80 ms-1 font-bold">
                 {selectedWallet ? selectedWalletCurrencyObj.symbol : currency.symbol}
@@ -857,12 +857,12 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <span className="text-xs text-slate-400 font-bold flex items-center gap-1">
               <ArrowDownLeft size={14} className="text-[#C98387]" />
               <span>{t.expenses}</span>
             </span>
-            <div className="text-sm sm:text-lg font-black text-[#C98387] font-numeric tracking-tight">
+            <div className="text-sm sm:text-lg font-black text-[#C98387] font-numeric tracking-tight truncate">
               {displayFinancialValue(monthlyExpense, true)}
               <span className="text-[10px] sm:text-xs text-[#C98387]/80 ms-1 font-bold">
                 {selectedWallet ? selectedWalletCurrencyObj.symbol : currency.symbol}
@@ -870,12 +870,12 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <span className="text-xs text-slate-400 font-bold flex items-center gap-1">
               <TrendingUp size={14} className="text-[#D9B978]" />
               <span>{t.net}</span>
             </span>
-            <div className={`text-sm sm:text-lg font-black font-numeric tracking-tight ${
+            <div className={`text-sm sm:text-lg font-black font-numeric tracking-tight truncate ${
               monthlyNet >= 0 ? 'text-[#D9B978]' : 'text-[#C98387]'
             }`}>
               {hideBalances ? '••••••' : (monthlyNet >= 0 ? '+' : '') + formatFinancialNumber(monthlyNet, true)}

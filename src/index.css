@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Small-phone breakpoint used across the shell (wallet pill, bottom dock,
+   FAB and dashboard chips) — must be defined or every xs: utility is dead. */
+@theme {
+  --breakpoint-xs: 400px;
+}
+
 :root {
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
@@ -145,10 +151,6 @@ input[type="number"] {
     -webkit-backdrop-filter: blur(12px);
     background-color: rgba(10, 13, 16, 0.88);
   }
-}
-
-.bottom-nav-safe {
-  padding-bottom: calc(var(--sab) + 1.5rem) !important;
 }
 
 .smooth-scroll,

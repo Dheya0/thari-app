@@ -759,18 +759,19 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             <button 
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-xl bg-[#0A0D10] hover:bg-[#C98387]/20 text-[#F4F1EA]/70 hover:text-[#C98387] flex items-center justify-center transition-all duration-150 active:scale-95 border border-[#D9B978]/20"
+              aria-label={language === 'ar' ? 'إغلاق النموذج' : 'Close form'}
+              className="w-11 h-11 rounded-xl bg-[#0A0D10] hover:bg-[#C98387]/20 text-[#F4F1EA]/70 hover:text-[#C98387] flex items-center justify-center transition-all duration-150 active:scale-95 border border-[#D9B978]/20"
             >
-              <X size={16} />
+              <X size={17} />
             </button>
           </div>
 
           {/* UNIFIED SEGMENTED TYPE SWITCHER */}
-          <div className="flex items-center gap-1 p-1 bg-[#0A0D10] rounded-2xl border border-[#D9B978]/20 overflow-x-auto no-scrollbar">
+          <div className="grid grid-cols-3 xs:grid-cols-6 gap-1 p-1 bg-[#0A0D10] rounded-2xl border border-[#D9B978]/20">
             <button
               type="button"
               onClick={() => handleTabChange('expense')}
-              className={`flex-1 min-w-[62px] py-1.5 px-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 shrink-0 ${
+              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'expense'
                   ? 'bg-[#C98387] text-[#0A0D10] shadow-sm'
                   : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
@@ -783,7 +784,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             <button
               type="button"
               onClick={() => handleTabChange('income')}
-              className={`flex-1 min-w-[62px] py-1.5 px-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 shrink-0 ${
+              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'income'
                   ? 'bg-[#8EB9A7] text-[#0A0D10] shadow-sm'
                   : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
@@ -796,7 +797,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             <button
               type="button"
               onClick={() => handleTabChange('transfer')}
-              className={`flex-1 min-w-[62px] py-1.5 px-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 shrink-0 ${
+              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'transfer'
                   ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
                   : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
@@ -809,7 +810,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             <button
               type="button"
               onClick={() => handleTabChange('debt')}
-              className={`flex-1 min-w-[62px] py-1.5 px-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 shrink-0 ${
+              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'debt'
                   ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
                   : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
@@ -822,7 +823,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             <button
               type="button"
               onClick={() => handleTabChange('adjustment')}
-              className={`flex-1 min-w-[62px] py-1.5 px-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 shrink-0 ${
+              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'adjustment'
                   ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
                   : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
@@ -835,7 +836,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             <button
               type="button"
               onClick={() => handleTabChange('history')}
-              className={`py-1.5 px-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 shrink-0 ${
+              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'history'
                   ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
                   : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
@@ -1376,7 +1377,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
 
                     {/* Regional Payment Terms Presets */}
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-                      <span className="text-[9px] text-slate-500 font-bold shrink-0">{language === 'ar' ? 'أجل السداد:' : 'Payment Terms:'}</span>
+                      <span className="text-[11px] text-slate-500 font-bold shrink-0">{language === 'ar' ? 'أجل السداد:' : 'Payment Terms:'}</span>
                       {[
                         { label: language === 'ar' ? 'فوري' : 'Cash', days: 0 },
                         { label: language === 'ar' ? '15 يوم' : 'Net 15', days: 15 },
@@ -1400,7 +1401,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                               setDebtDueDate(endOfMonth.toISOString().slice(0, 10));
                             }
                           }}
-                          className="px-2 py-0.5 rounded-lg bg-white/5 hover:bg-[#D9B978]/20 hover:text-[#D9B978] text-[9px] font-bold text-slate-400 border border-white/5 transition-all whitespace-nowrap cursor-pointer active:scale-95"
+                          className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-[#D9B978]/20 hover:text-[#D9B978] text-[11px] font-bold text-slate-400 border border-white/5 transition-all whitespace-nowrap cursor-pointer active:scale-95"
                         >
                           {term.label}
                         </button>
@@ -1783,7 +1784,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
               <img 
                 src={previewUrl} 
                 alt="Receipt" 
-                className="w-full max-h-[70vh] object-contain rounded-xl mt-6"
+                className="w-full max-h-[70dvh] object-contain rounded-xl mt-6"
                 referrerPolicy="no-referrer"
               />
             </div>

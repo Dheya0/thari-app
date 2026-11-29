@@ -231,7 +231,7 @@ const Analytics: React.FC<AnalyticsProps> = ({
               <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
                 <TrendingUp size={13} className="text-[#8EB9A7]" /> واردات الشهر
               </span>
-              <div className={`flex items-center text-[9px] font-black px-1.5 py-0.5 rounded ${momStats.incomeChange >= 0 ? 'bg-[#8EB9A7]/15 text-[#8EB9A7]' : 'bg-[#C98387]/15 text-[#C98387]'}`}>
+              <div className={`flex items-center text-[10px] font-black px-1.5 py-0.5 rounded ${momStats.incomeChange >= 0 ? 'bg-[#8EB9A7]/15 text-[#8EB9A7]' : 'bg-[#C98387]/15 text-[#C98387]'}`}>
                 {momStats.incomeChange > 0 ? '+' : ''}{momStats.incomeChange.toFixed(1)}%
               </div>
             </div>
@@ -246,7 +246,7 @@ const Analytics: React.FC<AnalyticsProps> = ({
               <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
                 <TrendingDown size={13} className="text-[#C98387]" /> منصرفات الشهر
               </span>
-              <div className={`flex items-center text-[9px] font-black px-1.5 py-0.5 rounded ${momStats.expenseChange <= 0 ? 'bg-[#8EB9A7]/15 text-[#8EB9A7]' : 'bg-[#C98387]/15 text-[#C98387]'}`}>
+              <div className={`flex items-center text-[10px] font-black px-1.5 py-0.5 rounded ${momStats.expenseChange <= 0 ? 'bg-[#8EB9A7]/15 text-[#8EB9A7]' : 'bg-[#C98387]/15 text-[#C98387]'}`}>
                 {momStats.expenseChange > 0 ? '+' : ''}{momStats.expenseChange.toFixed(1)}%
               </div>
             </div>
@@ -259,7 +259,7 @@ const Analytics: React.FC<AnalyticsProps> = ({
 
       {/* Analytics Scope Filter (دمج المحافظ أو فصل العملات في الرسوم البيانية) */}
       <div className="bg-[#11161C] p-4 sm:p-5 rounded-3xl border border-white/10 shadow-xl space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 mb-0.5">
               <Filter size={16} className="text-[#D9B978]" />
@@ -274,17 +274,19 @@ const Analytics: React.FC<AnalyticsProps> = ({
               type="button"
               onClick={() => handleTriggerPrint('detailed')}
               className="flex items-center gap-1.5 py-2.5 px-3.5 bg-[#D9B978] hover:bg-[#c9a764] text-slate-950 rounded-xl text-xs font-black transition-all active:scale-95 cursor-pointer shadow-sm"
+              title="تنزيل تقرير PDF"
             >
               <Printer size={14} />
-              <span>تنزيل تقرير PDF</span>
+              <span className="hidden xs:inline">تنزيل تقرير PDF</span>
             </button>
             <button 
               type="button"
               onClick={handleExportCSV}
               className="flex items-center gap-1.5 py-2.5 px-3.5 bg-[#171D24] border border-white/10 text-slate-200 rounded-xl text-xs font-bold transition-all active:scale-95 hover:border-[#8EB9A7]/50 cursor-pointer"
+              title="تصدير CSV"
             >
               <Download size={14} className="text-[#8EB9A7]" />
-              <span>تصدير CSV</span>
+              <span className="hidden xs:inline">تصدير CSV</span>
             </button>
           </div>
         </div>
@@ -448,7 +450,7 @@ const Analytics: React.FC<AnalyticsProps> = ({
             </ResponsiveContainer>
             
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">إجمالي المصروفات</span>
+              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">إجمالي المصروفات</span>
               <span className="text-lg sm:text-xl font-black text-[#F4F1EA] mt-0.5">
                 {Math.round(stats.totalExpense).toLocaleString()} <span className="text-xs text-[#D9B978]">{currencySymbol}</span>
               </span>

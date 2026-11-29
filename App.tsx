@@ -501,7 +501,6 @@ const App: React.FC = () => {
     let hideSub: any = null;
     let rafId = 0;
     let focusOutTimer = 0;
-    let lastVh = -1;
     let lastKb = -1;
 
     if (NativeKeyboard.isAvailable()) {
@@ -527,11 +526,6 @@ const App: React.FC = () => {
 
     const applyViewportMetrics = () => {
       rafId = 0;
-      const vh = window.innerHeight;
-      if (vh > 150 && vh !== lastVh) {
-        lastVh = vh;
-        document.documentElement.style.setProperty('--vh', `${vh}px`);
-      }
       if (window.visualViewport) {
         const diff = Math.max(0, Math.round(window.innerHeight - window.visualViewport.height));
         const active = diff > 130;
@@ -617,6 +611,7 @@ const App: React.FC = () => {
     showReportModal ||
     showRecurringModal ||
     showSmartAlertsDrawer ||
+    showCurrencyOnboarding ||
     showAddForm
   );
 
@@ -645,6 +640,11 @@ const App: React.FC = () => {
     }
     if (showToolsHub) {
       setShowToolsHub(false);
+      return true;
+    }
+    if (showCurrencyOnboarding) {
+      try { localStorage.setItem('thari_currency_portfolio_configured', 'true'); } catch {}
+      setShowCurrencyOnboarding(false);
       return true;
     }
     if (showCurrencySelector) {
@@ -2048,7 +2048,7 @@ const App: React.FC = () => {
                   }`}
                   title="المحافظ والحسابات - انقر للاختيار أو دمج المحافظ"
                 >
-                  <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-lg bg-[#8EB9A7] text-slate-950 font-black text-[9px] sm:text-[10px] flex items-center justify-center shrink-0 shadow-xs">
+                  <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-lg bg-[#8EB9A7] text-slate-950 font-black text-[10px] sm:text-[10px] flex items-center justify-center shrink-0 shadow-xs">
                     <WalletIcon size={10} className="sm:w-[11px] sm:h-[11px]" />
                   </div>
                   <span className="font-bold text-white tracking-wide truncate text-[10.5px] sm:text-xs">
@@ -2094,7 +2094,7 @@ const App: React.FC = () => {
                       className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-[#141B24]/90 hover:bg-[#1C2633] border border-[#D9B978]/40 hover:border-[#D9B978] text-white transition-all text-xs shadow-xs active:scale-95 group ring-1 ring-[#D9B978]/20 shrink-0 cursor-pointer"
                       title={`العملة الأساسية: ${currentCurrLoc.name} (${state.currency.code})`}
                     >
-                      <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-lg bg-[#D9B978] text-slate-950 font-black text-[9px] sm:text-[10px] flex items-center justify-center shrink-0 shadow-xs">
+                      <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-lg bg-[#D9B978] text-slate-950 font-black text-[10px] sm:text-[10px] flex items-center justify-center shrink-0 shadow-xs">
                         {currentCurrLoc.symbol}
                       </div>
                       <span className="font-bold text-white tracking-wide text-[10.5px] sm:text-xs">{compactCode}</span>
@@ -2111,12 +2111,12 @@ const App: React.FC = () => {
                     setShowSmartAlertsDrawer(true);
                   }}
                   aria-label="مركز التنبيهات الذكية الاستباقية"
-                  className="relative p-2 rounded-xl border border-white/10 text-slate-300 bg-white/5 hover:bg-white/10 hover:text-[#D9B978] transition-all shrink-0 active:scale-95 cursor-pointer flex items-center justify-center min-w-[38px] min-h-[38px]"
+                  className="relative p-2 rounded-xl border border-white/10 text-slate-300 bg-white/5 hover:bg-white/10 hover:text-[#D9B978] transition-all shrink-0 active:scale-95 cursor-pointer flex items-center justify-center min-w-[44px] min-h-[44px]"
                   title="مركز التنبيهات الذكية الاستباقية"
                 >
                   <Bell size={15} className="sm:w-4 sm:h-4 text-[#D9B978]" />
                   {activeSmartAlerts.length > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center ring-2 ring-[#0A0D10] tabular-nums">
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-[#0A0D10] tabular-nums">
                       {activeSmartAlerts.length}
                     </span>
                   )}
@@ -2132,7 +2132,7 @@ const App: React.FC = () => {
                     showToast(nextLang === 'en' ? 'Switched to English' : 'تم التحويل إلى اللغة العربية', 'success');
                   }}
                   aria-label={state.language === 'en' ? 'Switch to Arabic' : 'Switch to English'}
-                  className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#141B24]/90 hover:bg-[#1C2633] border border-white/10 hover:border-[#D9B978] text-white transition-all text-xs shadow-xs active:scale-95 group shrink-0 cursor-pointer ring-1 ring-white/5 min-w-[38px] min-h-[38px]"
+                  className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#141B24]/90 hover:bg-[#1C2633] border border-white/10 hover:border-[#D9B978] text-white transition-all text-xs shadow-xs active:scale-95 group shrink-0 cursor-pointer ring-1 ring-white/5 min-w-[44px] min-h-[44px]"
                   title={state.language === 'en' ? 'التحويل إلى العربية' : 'Switch to English'}
                 >
                   <Globe size={12} className="text-[#D9B978] hidden sm:inline" />
@@ -2149,7 +2149,7 @@ const App: React.FC = () => {
                     setShowToolsHub(true);
                   }}
                   aria-label="مركز الأدوات والخيارات المهمة"
-                  className="relative flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#D9B978]/35 text-[#F4F1EA] bg-[#141B24]/90 hover:bg-[#1C2633] hover:border-[#D9B978] transition-all shrink-0 active:scale-95 cursor-pointer min-w-[38px] min-h-[38px]"
+                  className="relative flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#D9B978]/35 text-[#F4F1EA] bg-[#141B24]/90 hover:bg-[#1C2633] hover:border-[#D9B978] transition-all shrink-0 active:scale-95 cursor-pointer min-w-[44px] min-h-[44px]"
                   title="مركز الأدوات والخيارات المهمة"
                 >
                   <Sparkles size={15} className="sm:w-4 sm:h-4 text-[#D9B978]" />
@@ -2183,7 +2183,7 @@ const App: React.FC = () => {
                   <div>
                     <h4 className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
                       <span>يتوفر تحديث جديد للتطبيق (إصدار جديد)</span>
-                      <span className="text-[9px] bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full font-black">متاح الآن</span>
+                      <span className="text-[10px] bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full font-black">متاح الآن</span>
                     </h4>
                     <p className="text-[11px] text-slate-300 font-bold leading-relaxed mt-0.5">
                       تم إصدار تحديث جديد يتضمن تحسينات على الأداء والأمان وميزات إضافية. انقر للتحديث الفوري.
@@ -2677,7 +2677,6 @@ const App: React.FC = () => {
               trashTransactions={state.trashTransactions || []}
               categories={state.categories}
               wallets={state.wallets}
-              currencies={state.currencies}
               onRestore={handleRestoreTransaction}
               onPermanentDelete={handlePermanentDelete}
               onEmptyTrash={handleEmptyTrash}
@@ -2885,7 +2884,7 @@ const NavButton = React.memo(({ icon, label, active, onClick }: { icon: any, lab
           />
         )}
     </div>
-    <span className={`text-[10px] xs:text-[11px] font-black tracking-tight transition-colors duration-150 truncate max-w-[62px] text-center ${active ? 'text-[#D9B978]' : 'text-slate-300'}`}>{label}</span>
+    <span className={`text-[10px] xs:text-[11px] font-black tracking-tight transition-colors duration-150 truncate max-w-[84px] text-center ${active ? 'text-[#D9B978]' : 'text-slate-300'}`}>{label}</span>
   </button>
 ));
 

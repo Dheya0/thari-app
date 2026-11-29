@@ -92,7 +92,7 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
       <div className="absolute bottom-1/4 -left-10 w-96 h-96 bg-[#8EB9A7]/10 blur-[150px] rounded-full pointer-events-none" />
 
       {/* Main Glass Modal Card */}
-      <div className="relative w-full max-w-lg bg-[#10151C]/95 border border-white/10 rounded-[2.5rem] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col my-auto max-h-[94vh]">
+      <div className="relative w-full max-w-lg bg-[#10151C]/95 border border-white/10 rounded-[2.5rem] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col my-auto max-h-[94dvh]">
         
         {/* Top Header Bar */}
         <div className="px-6 py-4 border-b border-white/[0.07] flex items-center justify-between bg-gradient-to-r from-white/[0.03] to-transparent">
@@ -321,7 +321,7 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
                         {activeTxType === 'income' && '+ 250,000 ر.ي'}
                         {activeTxType === 'transfer' && '⇄ 50,000 ر.ي'}
                       </div>
-                      <span className="text-[9px] text-slate-500">تم التوثيق</span>
+                      <span className="text-[10px] text-slate-500">تم التوثيق</span>
                     </div>
                   </div>
                 </div>

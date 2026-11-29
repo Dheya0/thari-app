@@ -130,7 +130,7 @@ export const ZakatAssetConfigModal: React.FC<ZakatAssetConfigModalProps> = ({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 12 }}
           transition={{ duration: 0.2 }}
-          className="w-full max-w-xl rounded-3xl border shadow-2xl overflow-hidden flex flex-col my-auto max-h-[90vh] sm:max-h-[85vh]"
+          className="w-full max-w-xl rounded-3xl border shadow-2xl overflow-hidden flex flex-col my-auto max-h-[90dvh] sm:max-h-[85dvh]"
           style={{
             backgroundColor: isDark ? '#10151C' : '#FFFFFF',
             borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'

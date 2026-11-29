@@ -417,8 +417,8 @@ const BudgetManager: React.FC<BudgetManagerProps> = ({
                     </div>
                     <div>
                       <span className="font-bold text-[#F4F1EA] text-sm block leading-none mb-1">{b.category?.name}</span>
-                      {isExceeded && <span className="text-[9px] font-bold text-rose-400 uppercase tracking-widest">{isRtl ? 'تجاوز لسقف الميزانية المعتمد (100%+)' : 'Budget Limit Exceeded (100%+)'}</span>}
-                      {isWarning && <span className="text-[9px] font-bold text-amber-400 uppercase tracking-widest">{isRtl ? 'تحذير: تجاوز 80% من الميزانية!' : 'Warning: Exceeded 80% Limit!'}</span>}
+                      {isExceeded && <span className="text-[10px] font-bold text-rose-400 uppercase tracking-widest">{isRtl ? 'تجاوز لسقف الميزانية المعتمد (100%+)' : 'Budget Limit Exceeded (100%+)'}</span>}
+                      {isWarning && <span className="text-[10px] font-bold text-amber-400 uppercase tracking-widest">{isRtl ? 'تحذير: تجاوز 80% من الميزانية!' : 'Warning: Exceeded 80% Limit!'}</span>}
                     </div>
                   </div>
                   <div className="flex items-start gap-2">

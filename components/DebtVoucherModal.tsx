@@ -199,7 +199,7 @@ ${rateNote ? `${rateNote}\n` : ''}${termsStr ? `${termsStr}\n` : ''}━━━━
           initial={{ opacity: 0, scale: 0.95, y: 15 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          className="bg-[#11161C] border border-white/10 rounded-3xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[92vh] overflow-hidden my-auto"
+          className="bg-[#11161C] border border-white/10 rounded-3xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden my-auto"
         >
           {/* Header Controls */}
           <div className="px-5 py-3.5 bg-[#0A0D10]/90 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
@@ -399,7 +399,7 @@ ${rateNote ? `${rateNote}\n` : ''}${termsStr ? `${termsStr}\n` : ''}━━━━
                     <ShieldCheck size={15} />
                     <span>سند معتمد وموثق رقمياً (Cryptographically Sealed)</span>
                   </div>
-                  <p className="text-slate-500 text-[9px] max-w-[280px]">
+                  <p className="text-slate-500 text-[10px] max-w-[280px]">
                     تم إنشاء هذا السند المالي بنظام "ثري" لإدارة الثروات والديون، ويعد مرجعاً موثقاً للحقوق المالية بين الطرفين.
                   </p>
                 </div>

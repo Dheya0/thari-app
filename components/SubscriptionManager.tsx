@@ -280,7 +280,7 @@ const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
           onClick={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}
         >
           <div 
-            className="bg-[#11161C] w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl border border-white/10 max-h-[90vh] sm:max-h-[85vh] my-auto flex flex-col min-h-0 overflow-hidden" 
+            className="bg-[#11161C] w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl border border-white/10 max-h-[90dvh] sm:max-h-[85dvh] my-auto flex flex-col min-h-0 overflow-hidden" 
             dir={isRtl ? 'rtl' : 'ltr'}
             onClick={e => e.stopPropagation()}
           >
@@ -437,7 +437,7 @@ const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
           onClick={(e) => { if (e.target === e.currentTarget) setPayingSub(null); }}
         >
           <div 
-            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl border border-[#8EB9A7]/40 max-h-[90vh] sm:max-h-[85vh] my-auto flex flex-col space-y-4"
+            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl border border-[#8EB9A7]/40 max-h-[90dvh] sm:max-h-[85dvh] my-auto flex flex-col space-y-4"
             dir={isRtl ? 'rtl' : 'ltr'}
             onClick={e => e.stopPropagation()}
           >

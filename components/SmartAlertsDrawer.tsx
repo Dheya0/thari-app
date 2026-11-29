@@ -108,7 +108,8 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors"
+            aria-label="إغلاق مركز التنبيهات"
+            className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors shrink-0"
           >
             <X size={18} />
           </button>
@@ -160,10 +161,10 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => onDismissAlert(alert.id)}
-                    className="text-slate-400 hover:text-white p-1 shrink-0"
+                    className="text-slate-400 hover:text-white p-2 -m-1 shrink-0"
                     title="تجاهل التنبيه"
                   >
-                    <X size={14} />
+                    <X size={16} />
                   </button>
                 </div>
 
@@ -172,7 +173,7 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => onDismissAlert(alert.id)}
-                    className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[10px] font-bold text-slate-300 transition-colors"
+                    className="px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] font-bold text-slate-300 transition-colors"
                   >
                     تأكيد واطلاع
                   </button>
@@ -184,7 +185,7 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
                         onClose();
                         onOpenPayDebt(alert.debt!);
                       }}
-                      className="px-3 py-1 rounded-lg bg-[#D9B978] hover:bg-[#D9B978]/90 text-slate-950 text-[10px] font-black flex items-center gap-1 shadow-xs transition-colors"
+                      className="px-3 py-2 rounded-lg bg-[#D9B978] hover:bg-[#D9B978]/90 text-slate-950 text-[11px] font-black flex items-center gap-1 shadow-xs transition-colors"
                     >
                       <HandCoins size={12} />
                       <span>تسجيل تسديد الآن</span>
@@ -199,7 +200,7 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
                         if (alert.budgetId) onOpenAdjustBudget(alert.budgetId);
                         if (onNavigateToTab) onNavigateToTab('budgets');
                       }}
-                      className="px-3 py-1 rounded-lg bg-[#D9B978] hover:bg-[#D9B978]/90 text-slate-950 text-[10px] font-black flex items-center gap-1 shadow-xs transition-colors"
+                      className="px-3 py-2 rounded-lg bg-[#D9B978] hover:bg-[#D9B978]/90 text-slate-950 text-[11px] font-black flex items-center gap-1 shadow-xs transition-colors"
                     >
                       <PieChart size={12} />
                       <span>تعديل الميزانية</span>
@@ -213,7 +214,7 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
                         onClose();
                         onNavigateToTab('dashboard');
                       }}
-                      className="px-3 py-1 rounded-lg bg-[#D9B978] hover:bg-[#D9B978]/90 text-slate-950 text-[10px] font-black flex items-center gap-1 shadow-xs transition-colors"
+                      className="px-3 py-2 rounded-lg bg-[#D9B978] hover:bg-[#D9B978]/90 text-slate-950 text-[11px] font-black flex items-center gap-1 shadow-xs transition-colors"
                     >
                       <WalletIcon size={12} />
                       <span>عرض المحفظة</span>

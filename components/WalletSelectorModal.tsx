@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, X, Wallet as WalletIcon, Layers, Plus } from 'lucide-react';
@@ -40,17 +40,6 @@ export const WalletSelectorModal: React.FC<WalletSelectorModalProps> = ({
 
   const modalRef = useRef<HTMLDivElement>(null);
 
-  // Close on Escape
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   const content = (
@@ -72,7 +61,7 @@ export const WalletSelectorModal: React.FC<WalletSelectorModalProps> = ({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: -10 }}
           transition={{ duration: 0.2 }}
-          className="relative w-full max-w-md bg-[#0F141C] border border-[#8EB9A7]/30 rounded-2xl md:rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] overflow-hidden z-10 flex flex-col max-h-[90vh] sm:max-h-[85vh] font-sans my-auto"
+          className="relative w-full max-w-md bg-[#0F141C] border border-[#8EB9A7]/30 rounded-2xl md:rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] overflow-hidden z-10 flex flex-col max-h-[90dvh] sm:max-h-[85dvh] font-sans my-auto"
         >
           {/* Header */}
           <div className="p-4 sm:p-5 border-b border-white/[0.08] flex items-center justify-between bg-[#141B24]">
@@ -91,7 +80,7 @@ export const WalletSelectorModal: React.FC<WalletSelectorModalProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+              className="p-3 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
               title={t.close}
             >
               <X size={18} />
@@ -99,7 +88,7 @@ export const WalletSelectorModal: React.FC<WalletSelectorModalProps> = ({
           </div>
 
           {/* Wallets List */}
-          <div className="p-3 sm:p-4 overflow-y-auto space-y-2 max-h-[60vh] no-scrollbar">
+          <div className="p-3 sm:p-4 overflow-y-auto space-y-2 max-h-[60dvh] no-scrollbar">
             {/* All Wallets (Consolidated) Option */}
             <motion.button
               whileTap={{ scale: 0.98 }}

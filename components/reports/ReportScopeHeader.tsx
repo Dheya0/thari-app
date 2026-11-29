@@ -65,7 +65,7 @@ export const ReportScopeHeader: React.FC<ReportScopeHeaderProps> = ({
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/80 text-emerald-900 text-[11px] font-bold"
               >
                 <span>{c.code}</span>
-                <span className="text-[9px] text-emerald-700">({c.symbol})</span>
+                <span className="text-[10px] text-emerald-700">({c.symbol})</span>
               </span>
             ))}
             {!scope.currencyFilter && currenciesInScope.length > 1 && (

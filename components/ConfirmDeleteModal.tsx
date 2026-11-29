@@ -1,8 +1,9 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trash2, X, RotateCcw, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Wallet as WalletIcon, Calendar, Tag, ShieldAlert } from 'lucide-react';
 import { Transaction } from '../types';
 import { NativeHaptics } from '../services/nativeServices';
+import { useBackNavigation } from '../utils/backNavigation';
 
 interface ConfirmDeleteModalProps {
   isOpen: boolean;
@@ -27,16 +28,10 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
 }) => {
   const isEn = language === 'en';
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  useBackNavigation(() => {
+    onClose();
+    return true;
+  }, isOpen, 15);
 
   if (!isOpen || !transaction) return null;
 

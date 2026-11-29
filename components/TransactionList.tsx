@@ -327,8 +327,8 @@ const TransactionList: React.FC<TransactionListProps> = ({
 
       {/* Clean Minimalist Swipe Hint */}
       {totalCount > 0 && (
-        <div className="flex items-center justify-between px-3 py-1 text-[11px] text-slate-400 select-none">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-3 py-1 text-[11px] text-slate-400 select-none">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span>{language === 'en' ? 'Swipe row:' : 'اسحب الصف:'}</span>
             <span className="text-rose-400/90 font-medium">{language === 'en' ? 'Right to delete' : 'لليمين للحذف'}</span>
             <span aria-hidden="true" className="text-slate-600">·</span>
@@ -442,10 +442,10 @@ const TransactionList: React.FC<TransactionListProps> = ({
                                   setViewingReceipt(url || null);
                                 }
                               }}
-                              className="text-[#D9B978] hover:text-[#D9B978]/80 p-1 min-w-[28px] min-h-[28px] inline-flex items-center justify-center"
+                              className="text-[#D9B978] hover:text-[#D9B978]/80 p-1.5 min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
                               title="عرض الفاتورة المرفقة"
                             >
-                              <Paperclip size={13} />
+                              <Paperclip size={15} />
                             </button>
                           )}
                         </div>
@@ -549,7 +549,7 @@ const TransactionList: React.FC<TransactionListProps> = ({
             src={viewingReceipt}
             alt="Receipt Attachment"
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[80vh] max-w-full rounded-2xl object-contain shadow-2xl border border-white/10"
+            className="max-h-[80dvh] max-w-full rounded-2xl object-contain shadow-2xl border border-white/10"
           />
         </div>
       )}

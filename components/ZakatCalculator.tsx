@@ -708,21 +708,21 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
       <section className="space-y-3">
         <div 
           id="unified-zakat-nav"
-          className="p-1 rounded-2xl bg-[#11161C] border border-white/[0.08] flex items-center gap-1 overflow-x-auto no-scrollbar"
+          className="p-1 rounded-2xl bg-[#11161C] border border-white/[0.08] grid grid-cols-3 sm:grid-cols-5 gap-1"
         >
           {/* TAB 1: Cash & Liquidity */}
           <button
             id="tab-cash-liquidity"
             type="button"
             onClick={() => setActiveCategoryTab('cash_liquidity')}
-            className={`flex-1 min-w-[120px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-center flex items-center justify-center gap-2 shrink-0 ${
+            className={`min-w-0 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium transition-all text-center flex items-center justify-center gap-2 ${
               activeCategoryTab === 'cash_liquidity'
                 ? 'bg-[#182032] text-[#D9B978] border border-[#D9B978]/35 shadow-sm font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.03]'
             }`}
           >
             <Coins size={15} className={activeCategoryTab === 'cash_liquidity' ? 'text-[#D9B978]' : 'text-slate-500'} />
-            <span className="whitespace-nowrap">{t.liquidityAndCash}</span>
+            <span className="leading-snug">{t.liquidityAndCash}</span>
           </button>
 
           {/* TAB 2: Metals & Gold */}
@@ -730,14 +730,14 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
             id="tab-metals-gold"
             type="button"
             onClick={() => setActiveCategoryTab('metals_gold')}
-            className={`flex-1 min-w-[120px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-center flex items-center justify-center gap-2 shrink-0 ${
+            className={`min-w-0 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium transition-all text-center flex items-center justify-center gap-2 ${
               activeCategoryTab === 'metals_gold'
                 ? 'bg-[#182032] text-[#D9B978] border border-[#D9B978]/35 shadow-sm font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.03]'
             }`}
           >
             <Sparkles size={15} className={activeCategoryTab === 'metals_gold' ? 'text-[#D9B978]' : 'text-slate-500'} />
-            <span className="whitespace-nowrap">{t.metalsAndGold}</span>
+            <span className="leading-snug">{t.metalsAndGold}</span>
             {categorySummary.metalsGrams > 0 && (
               <span className="w-1.5 h-1.5 rounded-full bg-[#D9B978]" />
             )}
@@ -748,14 +748,14 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
             id="tab-stocks-invest"
             type="button"
             onClick={() => setActiveCategoryTab('stocks_invest')}
-            className={`flex-1 min-w-[120px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-center flex items-center justify-center gap-2 shrink-0 ${
+            className={`min-w-0 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium transition-all text-center flex items-center justify-center gap-2 ${
               activeCategoryTab === 'stocks_invest'
                 ? 'bg-[#182032] text-[#D9B978] border border-[#D9B978]/35 shadow-sm font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.03]'
             }`}
           >
             <TrendingUp size={15} className={activeCategoryTab === 'stocks_invest' ? 'text-[#D9B978]' : 'text-slate-500'} />
-            <span className="whitespace-nowrap">{t.stocksAndInvestments}</span>
+            <span className="leading-snug">{t.stocksAndInvestments}</span>
           </button>
 
           {/* TAB 4: Real Estate & Assets */}
@@ -763,14 +763,14 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
             id="tab-realestate-assets"
             type="button"
             onClick={() => setActiveCategoryTab('realestate_assets')}
-            className={`flex-1 min-w-[120px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-center flex items-center justify-center gap-2 shrink-0 ${
+            className={`min-w-0 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium transition-all text-center flex items-center justify-center gap-2 ${
               activeCategoryTab === 'realestate_assets'
                 ? 'bg-[#182032] text-[#D9B978] border border-[#D9B978]/35 shadow-sm font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.03]'
             }`}
           >
             <Building size={15} className={activeCategoryTab === 'realestate_assets' ? 'text-[#D9B978]' : 'text-slate-500'} />
-            <span className="whitespace-nowrap">{t.realEstateAndAssets}</span>
+            <span className="leading-snug">{t.realEstateAndAssets}</span>
           </button>
 
           {/* TAB 5: Debts & Liabilities */}
@@ -778,14 +778,14 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
             id="tab-debts-liabilities"
             type="button"
             onClick={() => setActiveCategoryTab('debts_liabilities')}
-            className={`flex-1 min-w-[120px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium transition-all text-center flex items-center justify-center gap-2 shrink-0 ${
+            className={`min-w-0 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium transition-all text-center flex items-center justify-center gap-2 ${
               activeCategoryTab === 'debts_liabilities'
                 ? 'bg-[#182032] text-[#D9B978] border border-[#D9B978]/35 shadow-sm font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.03]'
             }`}
           >
             <HandCoins size={15} className={activeCategoryTab === 'debts_liabilities' ? 'text-[#D9B978]' : 'text-slate-500'} />
-            <span className="whitespace-nowrap">{t.liabilitiesAndDebts}</span>
+            <span className="leading-snug">{t.liabilitiesAndDebts}</span>
           </button>
         </div>
 
@@ -1478,7 +1478,7 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-[#11161C] border border-white/10 rounded-3xl p-6 space-y-5 shadow-2xl text-start my-auto max-h-[90vh] sm:max-h-[85vh] overflow-y-auto overscroll-contain custom-scrollbar pb-6"
+              className="w-full max-w-md bg-[#11161C] border border-white/10 rounded-3xl p-6 space-y-5 shadow-2xl text-start my-auto max-h-[90dvh] sm:max-h-[85dvh] overflow-y-auto overscroll-contain custom-scrollbar pb-6"
               onClick={e => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
@@ -1537,7 +1537,7 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-[#11161C] border border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl text-start my-auto max-h-[90vh] sm:max-h-[85vh] overflow-y-auto overscroll-contain custom-scrollbar pb-6"
+              className="w-full max-w-md bg-[#11161C] border border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl text-start my-auto max-h-[90dvh] sm:max-h-[85dvh] overflow-y-auto overscroll-contain custom-scrollbar pb-6"
               onClick={e => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
@@ -1632,7 +1632,7 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-[#11161C] border border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl text-start my-auto max-h-[90vh] sm:max-h-[85vh] overflow-y-auto custom-scrollbar"
+              className="w-full max-w-md bg-[#11161C] border border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl text-start my-auto max-h-[90dvh] sm:max-h-[85dvh] overflow-y-auto custom-scrollbar"
               onClick={e => e.stopPropagation()}
             >
               <div className="flex items-center gap-3 text-amber-400 border-b border-white/[0.06] pb-3">

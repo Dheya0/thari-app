@@ -2,7 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trash2, RotateCcw, X, ArrowLeftRight } from 'lucide-react';
-import { Transaction, Category, Wallet, Currency } from '../types';
+import { Transaction, Category, Wallet } from '../types';
 import { getIcon } from '../constants';
 import { useBackNavigation } from '../utils/backNavigation';
 
@@ -12,7 +12,6 @@ interface TrashModalProps {
   trashTransactions: Transaction[];
   categories: Category[];
   wallets: Wallet[];
-  currencies: Currency[];
   onRestore: (id: string) => void;
   onPermanentDelete: (id: string) => void;
   onEmptyTrash: () => void;
@@ -56,7 +55,6 @@ export const TrashModal: React.FC<TrashModalProps> = ({
   trashTransactions,
   categories,
   wallets,
-  currencies,
   onRestore,
   onPermanentDelete,
   onEmptyTrash,
@@ -85,7 +83,7 @@ export const TrashModal: React.FC<TrashModalProps> = ({
         initial={{ scale: 0.95, y: 15, opacity: 0 }}
         animate={{ scale: 1, y: 0, opacity: 1 }}
         exit={{ scale: 0.95, y: 15, opacity: 0 }}
-        className="bg-slate-900 w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/10 flex flex-col max-h-[90vh] sm:max-h-[85vh] overflow-hidden text-start my-auto"
+        className="bg-slate-900 w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/10 flex flex-col max-h-[90dvh] sm:max-h-[85dvh] overflow-hidden text-start my-auto"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -169,7 +167,7 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                           <span className="text-[10px] text-slate-400 truncate">({tx.note})</span>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 text-[9px] text-slate-400 mt-0.5">
+                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-0.5">
                         <span>{wallet?.name || t.walletFallback}</span>
                         <span>•</span>
                         <span>{tx.date}</span>
