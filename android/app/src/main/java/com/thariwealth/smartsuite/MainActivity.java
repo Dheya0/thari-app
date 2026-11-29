@@ -36,8 +36,8 @@ public class MainActivity extends BridgeActivity {
             if (getBridge() != null && getBridge().getWebView() != null) {
                 WebView webView = getBridge().getWebView();
                 webView.setBackgroundColor(Color.parseColor("#0A0D10"));
-                // Hardware acceleration for 60fps/120fps touch, swipe, and scroll responsiveness
-                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+                // Hardware acceleration is already enabled at Application level in AndroidManifest.xml;
+                // forcing LAYER_TYPE_HARDWARE on WebView can trigger black screens/OOM on high-DPI GPUs.
                 // Disable sluggish native overscroll glow and scrollbars so touch gestures are instant
                 webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
                 webView.setVerticalScrollBarEnabled(false);

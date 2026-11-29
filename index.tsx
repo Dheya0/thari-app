@@ -1,5 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { Capacitor } from '@capacitor/core';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import Logo from './components/Logo';
@@ -32,8 +33,29 @@ if (document.readyState === 'loading') {
   mountApp();
 }
 
-// Progressive Web App (PWA) Service Worker Registration (Only on standard http/https standalone)
-if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+const isNativeApp = (() => {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+})();
+
+// On Native iOS/Android WebView, never run a PWA Service Worker (bundles are already local);
+// actively unregister any legacy SW so app updates never load stale cached index.html/chunks.
+if (isNativeApp) {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+      .catch(() => {});
+  }
+  if ('caches' in window) {
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .catch(() => {});
+  }
+} else if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+  // Progressive Web App (PWA) Service Worker Registration (Web browsers only)
   try {
     const notifyWorkerToCacheAssets = () => {
       try {

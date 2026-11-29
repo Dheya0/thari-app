@@ -36,10 +36,10 @@ const config: CapacitorConfig = {
   },
   ios: {
     backgroundColor: '#0A0D10',
-    contentInset: 'always',
+    contentInset: 'never',
     preferredContentMode: 'mobile',
     scheme: 'thariapp',
-    limitsNavigationsToAppBoundDomains: true
+    limitsNavigationsToAppBoundDomains: false
   },
   android: {
     backgroundColor: '#0A0D10',

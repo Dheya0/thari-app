@@ -10,7 +10,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     private let thariDarkColor = UIColor(red: 10.0 / 255.0, green: 13.0 / 255.0, blue: 16.0 / 255.0, alpha: 1.0)
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        applyDarkNativeStyling()
+        window?.backgroundColor = thariDarkColor
         return true
     }
 
@@ -21,11 +21,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
-        applyDarkNativeStyling()
+        DispatchQueue.main.async { [weak self] in
+            self?.applyDarkNativeStyling()
+        }
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
-        applyDarkNativeStyling()
+        DispatchQueue.main.async { [weak self] in
+            self?.applyDarkNativeStyling()
+        }
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
@@ -41,17 +45,19 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     private func applyDarkNativeStyling() {
         window?.backgroundColor = thariDarkColor
-        if let rootVC = window?.rootViewController as? CAPBridgeViewController {
-            rootVC.view.backgroundColor = thariDarkColor
-            if let webView = rootVC.webView {
-                webView.isOpaque = false
-                webView.backgroundColor = thariDarkColor
-                webView.scrollView.backgroundColor = thariDarkColor
-                webView.scrollView.bounces = false
-                webView.scrollView.showsVerticalScrollIndicator = false
-                webView.scrollView.showsHorizontalScrollIndicator = false
-                webView.scrollView.contentInsetAdjustmentBehavior = .never
-            }
+        guard let rootVC = window?.rootViewController as? CAPBridgeViewController,
+              rootVC.isViewLoaded else {
+            return
+        }
+        rootVC.view.backgroundColor = thariDarkColor
+        if let webView = rootVC.webView {
+            webView.isOpaque = false
+            webView.backgroundColor = thariDarkColor
+            webView.scrollView.backgroundColor = thariDarkColor
+            webView.scrollView.bounces = false
+            webView.scrollView.showsVerticalScrollIndicator = false
+            webView.scrollView.showsHorizontalScrollIndicator = false
+            webView.scrollView.contentInsetAdjustmentBehavior = .never
         }
     }
 }

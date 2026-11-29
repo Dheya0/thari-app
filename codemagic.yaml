@@ -292,7 +292,7 @@ workflows:
         script: |
           set -e
           cd ios/App
-          agvtool new-version -all $(($BUILD_NUMBER + 13000)) || true
+          agvtool new-version -all $((${BUILD_NUMBER:-1} + 130000)) || true
           pod install
           cd ../..
 
@@ -396,17 +396,16 @@ workflows:
 
           # تنبيه مهم: لا نمرر PRODUCT_BUNDLE_IDENTIFIER في سطر أوامر xcodebuild
           # حتى لا يتم تعميمه على حزم Frameworks الفرعية (Cordova وغيرها) وحدوث خطأ DuplicateIdentifier
+          # نبني نسخة غير موقعة نظيفة تماماً لتوقيعها بسلام عبر Sideloadly / AltStore دون إفساد ختم التوقيع
           xcodebuild build \
             -workspace App.xcworkspace \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath "$CM_BUILD_DIR/build" \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGN_STYLE="Manual" \
+            CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=YES \
-            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO
 
       - name: Package to Unsigned IPA (with Unique Framework Bundle ID Verification)
@@ -417,14 +416,24 @@ workflows:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
 
+          # إزالة أي أختام توقيع مؤقتة قديمة قبل التحقق من Info.plist حتى يقوم Sideloadly / AltStore بتوقيع الحزمة نظيفاً بالكامل
+          rm -rf Payload/App.app/_CodeSignature
+          find Payload/App.app/Frameworks -name "_CodeSignature" -type d -exec rm -rf {} + 2>/dev/null || true
+
           # التأكد من أن التطبيق الرئيسي يحمل المعرّف الأساسي وأن كل Framework فرعي يحمل معرّفاً فريداً ومستقلاً
-          plutil -replace CFBundleIdentifier -string "com.thariwealth.smartsuite" "Payload/App.app/Info.plist"
+          current_app_id=$(plutil -extract CFBundleIdentifier raw "Payload/App.app/Info.plist" 2>/dev/null || true)
+          if [ "$current_app_id" != "com.thariwealth.smartsuite" ]; then
+            plutil -replace CFBundleIdentifier -string "com.thariwealth.smartsuite" "Payload/App.app/Info.plist"
+          fi
           if [ -d "Payload/App.app/Frameworks" ]; then
             for fw in Payload/App.app/Frameworks/*.framework; do
               if [ -f "$fw/Info.plist" ]; then
                 fw_name=$(basename "$fw" .framework | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]')
                 unique_fw_id="org.cocoapods.${fw_name}"
-                plutil -replace CFBundleIdentifier -string "$unique_fw_id" "$fw/Info.plist"
+                current_fw_id=$(plutil -extract CFBundleIdentifier raw "$fw/Info.plist" 2>/dev/null || true)
+                if [ "$current_fw_id" != "$unique_fw_id" ]; then
+                  plutil -replace CFBundleIdentifier -string "$unique_fw_id" "$fw/Info.plist"
+                fi
                 echo "Verified unique CFBundleIdentifier for $(basename "$fw"): $unique_fw_id"
               fi
             done
