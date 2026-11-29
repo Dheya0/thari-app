@@ -161,7 +161,8 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => onDismissAlert(alert.id)}
-                    className="text-slate-400 hover:text-white p-2 -m-1 shrink-0"
+                    aria-label="تجاهل التنبيه"
+                    className="text-slate-400 hover:text-white p-3 -m-3 shrink-0"
                     title="تجاهل التنبيه"
                   >
                     <X size={16} />

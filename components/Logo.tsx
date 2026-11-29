@@ -85,7 +85,7 @@ const Logo: React.FC<LogoProps> = ({ size = 48, className = "", showText = false
             <span className="text-xl font-bold text-[#F7F1E6] tracking-tight leading-tight">
               ثـري
             </span>
-            <span className="text-[9px] text-[#D4C19C] font-semibold tracking-[0.22em] uppercase leading-none">
+            <span className="text-[10px] text-[#D4C19C] font-semibold tracking-[0.22em] uppercase leading-none">
               THARI
             </span>
           </div>

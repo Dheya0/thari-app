@@ -209,7 +209,9 @@ export const CurrencyOnboardingModal: React.FC<CurrencyOnboardingModalProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+              aria-label={isAr ? 'إغلاق' : 'Close'}
+              title={isAr ? 'إغلاق' : 'Close'}
+              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors min-w-[42px] min-h-[42px] flex items-center justify-center"
             >
               <X size={18} />
             </button>
@@ -262,7 +264,8 @@ export const CurrencyOnboardingModal: React.FC<CurrencyOnboardingModalProps> = (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute left-3 top-2.5 text-slate-400 hover:text-white"
+                  aria-label={isAr ? 'مسح البحث' : 'Clear search'}
+                  className="absolute left-3 top-2.5 p-2 -m-2 flex items-center justify-center text-slate-400 hover:text-white"
                 >
                   <X size={14} />
                 </button>
@@ -270,7 +273,7 @@ export const CurrencyOnboardingModal: React.FC<CurrencyOnboardingModalProps> = (
             </div>
 
             {/* Regional Filter Tabs */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+            <div className="flex flex-wrap items-center gap-1.5 py-1">
               {[
                 { id: 'all', labelAr: 'كافة العملات', labelEn: 'All Currencies' },
                 { id: 'gcc', labelAr: 'دول الخليج (GCC)', labelEn: 'Gulf (GCC)' },

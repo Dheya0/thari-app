@@ -81,8 +81,11 @@ select,
   caret-color: #D9B978;
 }
 
+/* iOS/Android focus-zoom prevention: 16px floor for inputs on phones.
+   Deliberately large fields (amount entry at text-lg and above) keep
+   their designed size instead of being dragged down to 16px. */
 @media screen and (max-width: 768px) {
-  input,
+  input:not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-3xl"]):not([class*="text-4xl"]),
   select,
   textarea {
     font-size: 16px;

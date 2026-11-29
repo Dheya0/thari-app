@@ -571,7 +571,7 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
         </div>
 
         {/* Triad Balance Metrics with Clear Icons */}
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5 pt-4 border-t border-white/10">
+        <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5 pt-4 border-t border-white/10">
           {selectedWallet ? (
             <>
               <div className="p-3 sm:p-4 rounded-2xl bg-[#0A0D10]/60 border border-white/10 space-y-1.5">
@@ -683,7 +683,7 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
             NativeHaptics.selection().catch(() => {});
             onOpenNewTransaction('expense');
           }}
-          className="flex items-center justify-center gap-2 sm:gap-2.5 py-3.5 px-3 rounded-2xl bg-[#141A21] hover:bg-[#C98387]/15 border border-[#C98387]/30 hover:border-[#C98387] text-white transition-all duration-150 active:scale-95 group cursor-pointer"
+          className="flex flex-col xs:flex-row items-center justify-center gap-1.5 sm:gap-2.5 py-3 px-2 sm:py-3.5 sm:px-3 rounded-2xl bg-[#141A21] hover:bg-[#C98387]/15 border border-[#C98387]/30 hover:border-[#C98387] text-white transition-all duration-150 active:scale-95 group cursor-pointer"
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#C98387]/15 border border-[#C98387]/30 flex items-center justify-center text-[#C98387] shrink-0">
             <ArrowDownLeft size={18} strokeWidth={2.5} />
@@ -700,7 +700,7 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
             NativeHaptics.selection().catch(() => {});
             onOpenNewTransaction('income');
           }}
-          className="flex items-center justify-center gap-2 sm:gap-2.5 py-3.5 px-3 rounded-2xl bg-[#141A21] hover:bg-[#8EB9A7]/15 border border-[#8EB9A7]/30 hover:border-[#8EB9A7] text-white transition-all duration-150 active:scale-95 group cursor-pointer"
+          className="flex flex-col xs:flex-row items-center justify-center gap-1.5 sm:gap-2.5 py-3 px-2 sm:py-3.5 sm:px-3 rounded-2xl bg-[#141A21] hover:bg-[#8EB9A7]/15 border border-[#8EB9A7]/30 hover:border-[#8EB9A7] text-white transition-all duration-150 active:scale-95 group cursor-pointer"
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#8EB9A7]/15 border border-[#8EB9A7]/30 flex items-center justify-center text-[#8EB9A7] shrink-0">
             <ArrowUpRight size={18} strokeWidth={2.5} />
@@ -717,7 +717,7 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
             NativeHaptics.selection().catch(() => {});
             onOpenNewTransaction('transfer');
           }}
-          className="flex items-center justify-center gap-2 sm:gap-2.5 py-3.5 px-3 rounded-2xl bg-[#141A21] hover:bg-[#759BC8]/15 border border-[#759BC8]/30 hover:border-[#759BC8] text-white transition-all duration-150 active:scale-95 group cursor-pointer"
+          className="flex flex-col xs:flex-row items-center justify-center gap-1.5 sm:gap-2.5 py-3 px-2 sm:py-3.5 sm:px-3 rounded-2xl bg-[#141A21] hover:bg-[#759BC8]/15 border border-[#759BC8]/30 hover:border-[#759BC8] text-white transition-all duration-150 active:scale-95 group cursor-pointer"
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#759BC8]/15 border border-[#759BC8]/30 flex items-center justify-center text-[#759BC8] shrink-0">
             <ArrowLeftRight size={18} strokeWidth={2.5} />
@@ -746,7 +746,7 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectWallet(null)}
-                className="px-2.5 py-1.5 rounded-xl bg-[#8EB9A7]/15 border border-[#8EB9A7]/40 text-xs text-[#8EB9A7] flex items-center gap-1 font-black cursor-pointer active:scale-95"
+                className="px-2.5 py-1.5 rounded-xl bg-[#8EB9A7]/15 border border-[#8EB9A7]/40 text-xs text-[#8EB9A7] flex items-center gap-1 font-black cursor-pointer active:scale-95 min-h-[36px]"
               >
                 <span>{t.allWallets}</span>
                 <X size={13} />
@@ -756,7 +756,9 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-slate-300 hover:text-[#D9B978] flex items-center gap-1.5 font-bold cursor-pointer active:scale-95"
+                aria-label={isEn ? 'Manage Wallets' : 'إدارة المحافظ'}
+                title={isEn ? 'Manage Wallets' : 'إدارة المحافظ'}
+                className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-slate-300 hover:text-[#D9B978] flex items-center justify-center gap-1.5 font-bold cursor-pointer active:scale-95 min-h-[36px] min-w-[40px]"
               >
                 <SettingsIcon size={13} className="text-[#D9B978]" />
                 <span className="hidden xs:inline">{isEn ? 'Manage Wallets' : 'إدارة المحافظ'}</span>

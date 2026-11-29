@@ -964,7 +964,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                     value={amount}
                     onKeyDown={handleKeyDownPreventEnter}
                     onChange={(e) => handleAmountChange(e.target.value)}
-                    className={`w-full bg-transparent text-2xl sm:text-3xl font-black focus:outline-none placeholder-[#F4F1EA]/25 font-numeric ${
+                    className={`flex-1 min-w-0 bg-transparent py-2 text-2xl sm:text-3xl font-black focus:outline-none placeholder-[#F4F1EA]/25 font-numeric ${
                       activeTab === 'expense' ? 'text-[#C98387]' :
                       activeTab === 'income' ? 'text-[#8EB9A7]' :
                       'text-[#D9B978]'
@@ -973,7 +973,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                   <select
                     value={inputCurrency}
                     onChange={(e) => setInputCurrency(e.target.value)}
-                    className="bg-[#0A0D10] border border-[#D9B978]/30 rounded-xl px-2.5 py-1.5 text-xs text-[#D9B978] font-bold focus:outline-none shrink-0"
+                    className="bg-[#0A0D10] border border-[#D9B978]/30 rounded-xl px-2.5 py-1.5 text-xs text-[#D9B978] font-bold focus:outline-none shrink-0 max-w-[52%]"
                   >
                     {DEFAULT_CURRENCIES.map(c => (
                       <option key={c.code} value={c.code} className="bg-[#0A0D10] text-[#F4F1EA]">{c.symbol} - {c.name}</option>
@@ -1028,18 +1028,18 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowCalculatorBar(!showCalculatorBar)}
-                      className="text-[10px] text-[#D9B978] hover:underline font-bold"
+                      className="text-[10px] text-[#D9B978] hover:underline font-bold px-2.5 py-1.5 rounded-lg hover:bg-[#D9B978]/10 min-h-[36px] flex items-center"
                     >
                       {showCalculatorBar ? (language === 'ar' ? 'إخفاء' : 'Hide') : (language === 'ar' ? 'إظهار الحاسبة' : 'Show Calc')}
                     </button>
                   </div>
 
                   {showCalculatorBar && (
-                    <div className="grid grid-cols-7 gap-1.5 p-1.5 bg-[#0A0D10] rounded-xl border border-[#D9B978]/20">
+                    <div className="grid grid-cols-4 xs:grid-cols-7 gap-1.5 p-1.5 bg-[#0A0D10] rounded-xl border border-[#D9B978]/20">
                       <button
                         type="button"
                         onClick={() => appendMathOp('+')}
-                        className="py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
+                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
                         title={language === 'ar' ? 'جمع (+)' : 'Add (+)'}
                       >
                         +
@@ -1047,7 +1047,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => appendMathOp('-')}
-                        className="py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
+                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
                         title={language === 'ar' ? 'طرح (-)' : 'Subtract (-)'}
                       >
                         -
@@ -1055,7 +1055,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => appendMathOp('*')}
-                        className="py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
+                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
                         title={language === 'ar' ? 'ضرب (×)' : 'Multiply (×)'}
                       >
                         ×
@@ -1063,7 +1063,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => appendMathOp('/')}
-                        className="py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
+                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
                         title={language === 'ar' ? 'قسمة (÷)' : 'Divide (÷)'}
                       >
                         ÷
@@ -1071,7 +1071,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => appendMathOp('%')}
-                        className="py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
+                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
                         title={language === 'ar' ? 'نسبة مئوية (%) مثل 15% ضريبة' : 'Percent (%)'}
                       >
                         %
@@ -1080,7 +1080,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                         type="button"
                         onClick={applyMathResult}
                         disabled={!mathEvaluation.isValid || mathEvaluation.result === null}
-                        className="py-1.5 px-2 rounded-lg bg-[#D9B978] disabled:opacity-30 disabled:pointer-events-none text-[#0A0D10] text-sm font-black active:scale-95 transition-all border border-[#D9B978] flex items-center justify-center shadow-xs"
+                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#D9B978] disabled:opacity-30 disabled:pointer-events-none text-[#0A0D10] text-sm font-black active:scale-95 transition-all border border-[#D9B978] flex items-center justify-center shadow-xs"
                         title={language === 'ar' ? 'تطبيق الناتج (=)' : 'Calculate (=)'}
                       >
                         =
@@ -1088,7 +1088,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => setAmount('')}
-                        className="py-1.5 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-black active:scale-95 transition-all border border-rose-500/30 flex items-center justify-center"
+                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-black active:scale-95 transition-all border border-rose-500/30 flex items-center justify-center"
                         title={language === 'ar' ? 'مسح (C)' : 'Clear (C)'}
                       >
                         C
@@ -1097,13 +1097,13 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                   )}
 
                   {/* Quick amount increment pills */}
-                  <div className="flex items-center gap-1.5 pt-0.5 overflow-x-auto no-scrollbar py-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5 py-0.5">
                     {[50, 100, 500, 1000].map(inc => (
                       <button
                         key={inc}
                         type="button"
                         onClick={() => addQuickAmount(inc)}
-                        className="px-2.5 py-1 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/20 text-[#D9B978] text-[11px] font-bold border border-[#D9B978]/25 shrink-0 active:scale-95 transition-all"
+                        className="px-2.5 py-1.5 min-h-[32px] rounded-lg bg-[#171D24] hover:bg-[#D9B978]/20 text-[#D9B978] text-[11px] font-bold border border-[#D9B978]/25 shrink-0 active:scale-95 transition-all"
                       >
                         +{inc}
                       </button>
@@ -1112,7 +1112,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                     <button
                       type="button"
                       onClick={() => appendMathOp('+ 15%')}
-                      className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-black border border-amber-500/30 shrink-0 active:scale-95 transition-all"
+                      className="px-2.5 py-1.5 min-h-[32px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-black border border-amber-500/30 shrink-0 active:scale-95 transition-all"
                       title={language === 'ar' ? 'إضافة ضريبة 15%' : 'Add 15% VAT'}
                     >
                       +15% {language === 'ar' ? 'ضريبة' : 'VAT'}
@@ -1121,7 +1121,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => setAmount('')}
-                        className="px-2 py-1 rounded-lg bg-[#C98387]/15 hover:bg-[#C98387]/25 text-[#C98387] text-[11px] font-bold border border-[#C98387]/30 shrink-0 active:scale-95 transition-all"
+                        className="px-2 py-1.5 min-h-[32px] rounded-lg bg-[#C98387]/15 hover:bg-[#C98387]/25 text-[#C98387] text-[11px] font-bold border border-[#C98387]/30 shrink-0 active:scale-95 transition-all"
                       >
                         {language === 'ar' ? 'مسح' : 'Clear'}
                       </button>

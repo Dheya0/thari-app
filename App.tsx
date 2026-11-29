@@ -1980,10 +1980,10 @@ const App: React.FC = () => {
           {/* Top Header - Displayed on Dashboard (الرئيسية) */}
           {activeTab === 'dashboard' && (
           <header 
-            className="sticky top-0 shrink-0 px-2.5 sm:px-4 md:px-6 py-2 sm:py-2.5 border-b border-white/5 z-30 bg-[#0A0D10]/96 md:backdrop-blur-md" 
+            className="sticky top-0 shrink-0 px-2 sm:px-4 md:px-6 py-2 sm:py-2.5 border-b border-white/5 z-30 bg-[#0A0D10]/96 md:backdrop-blur-md" 
             style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.45rem)' }}
           >
-            <div className="flex justify-between items-center max-w-6xl mx-auto w-full gap-1.5 sm:gap-3 min-w-0">
+            <div className="flex justify-between items-center max-w-6xl mx-auto w-full gap-1 sm:gap-3 min-w-0">
               {/* App Branding & Quick Add Long Press */}
               <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
                 <div
@@ -2035,13 +2035,13 @@ const App: React.FC = () => {
               </div>
 
               {/* Header Actions & Quick Selectors - Optimized for Breathable Mobile View */}
-              <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+              <div className="flex items-center gap-1 sm:gap-2 min-w-0">
                 {/* Wallet Quick Selector Button (with embedded cancel X icon when active) */}
                 <button
                   type="button"
                   onClick={() => setShowWalletSelector(true)}
                   aria-label="المحافظ والحسابات - انقر للاختيار أو دمج المحافظ"
-                  className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl transition-all text-xs shadow-xs active:scale-95 group cursor-pointer max-w-[105px] xs:max-w-[130px] sm:max-w-[170px] ${
+                  className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl transition-all text-xs shadow-xs active:scale-95 group cursor-pointer min-w-[44px] min-h-[44px] max-w-[105px] xs:max-w-[130px] sm:max-w-[170px] ${
                     selectedWalletId 
                       ? 'bg-[#8EB9A7]/20 border border-[#8EB9A7] text-white ring-1 ring-[#8EB9A7]/30'
                       : 'bg-[#141B24]/90 hover:bg-[#1C2633] border border-[#8EB9A7]/40 hover:border-[#8EB9A7] text-white ring-1 ring-[#8EB9A7]/20'
@@ -2051,7 +2051,7 @@ const App: React.FC = () => {
                   <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-lg bg-[#8EB9A7] text-slate-950 font-black text-[10px] sm:text-[10px] flex items-center justify-center shrink-0 shadow-xs">
                     <WalletIcon size={10} className="sm:w-[11px] sm:h-[11px]" />
                   </div>
-                  <span className="font-bold text-white tracking-wide truncate text-[10.5px] sm:text-xs">
+                  <span className="hidden sm:inline md:hidden lg:inline font-bold text-white tracking-wide truncate text-[10.5px] sm:text-xs min-w-0">
                     {selectedWalletId ? state.wallets.find(w => w.id === selectedWalletId)?.name || 'Wallet' : t.allWallets}
                   </span>
                   {selectedWalletId ? (
@@ -2076,7 +2076,7 @@ const App: React.FC = () => {
                       <X size={10} className="sm:w-[12px] sm:h-[12px]" />
                     </span>
                   ) : (
-                    <ChevronDown size={11} className="text-[#8EB9A7] group-hover:translate-y-0.5 transition-transform shrink-0" />
+                    <ChevronDown size={11} className="hidden sm:inline md:hidden lg:inline text-[#8EB9A7] group-hover:translate-y-0.5 transition-transform shrink-0" />
                   )}
                 </button>
 
@@ -2091,14 +2091,14 @@ const App: React.FC = () => {
                       type="button"
                       onClick={() => setShowCurrencySelector(true)}
                       aria-label={`العملة الأساسية: ${currentCurrLoc.name} (${state.currency.code})`}
-                      className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-[#141B24]/90 hover:bg-[#1C2633] border border-[#D9B978]/40 hover:border-[#D9B978] text-white transition-all text-xs shadow-xs active:scale-95 group ring-1 ring-[#D9B978]/20 shrink-0 cursor-pointer"
+                      className="flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-[#141B24]/90 hover:bg-[#1C2633] border border-[#D9B978]/40 hover:border-[#D9B978] text-white transition-all text-xs shadow-xs active:scale-95 group ring-1 ring-[#D9B978]/20 shrink-0 cursor-pointer min-w-[44px] min-h-[44px]"
                       title={`العملة الأساسية: ${currentCurrLoc.name} (${state.currency.code})`}
                     >
                       <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-lg bg-[#D9B978] text-slate-950 font-black text-[10px] sm:text-[10px] flex items-center justify-center shrink-0 shadow-xs">
                         {currentCurrLoc.symbol}
                       </div>
-                      <span className="font-bold text-white tracking-wide text-[10.5px] sm:text-xs">{compactCode}</span>
-                      <ChevronDown size={11} className="text-[#D9B978] group-hover:translate-y-0.5 transition-transform shrink-0" />
+                      <span className="hidden sm:inline md:hidden lg:inline font-bold text-white tracking-wide text-[10.5px] sm:text-xs">{compactCode}</span>
+                      <ChevronDown size={11} className="hidden sm:inline md:hidden lg:inline text-[#D9B978] group-hover:translate-y-0.5 transition-transform shrink-0" />
                     </button>
                   );
                 })()}

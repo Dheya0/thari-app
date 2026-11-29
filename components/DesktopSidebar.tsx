@@ -188,9 +188,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <button
               type="button"
               onClick={onOpenAlerts}
-              className={`relative p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-[#D9B978] border border-white/5 hover:border-[#D9B978]/30 transition-all cursor-pointer active:scale-95 ${
+              className={`relative min-w-[40px] min-h-[40px] p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-[#D9B978] border border-white/5 hover:border-[#D9B978]/30 transition-all cursor-pointer active:scale-95 items-center justify-center ${
                 isCollapsed ? 'hidden' : 'flex'
               }`}
+              aria-label={isEn ? 'Smart Alerts Center' : 'مركز التنبيهات الذكية'}
               title={isEn ? 'Smart Alerts Center' : 'مركز التنبيهات الذكية'}
             >
               <Bell size={15} />
@@ -206,7 +207,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           <button
             type="button"
             onClick={toggleCollapse}
-            className={`p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-slate-400 hover:text-white border border-white/5 transition-all cursor-pointer active:scale-95 ${
+            className={`min-w-[40px] min-h-[40px] p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-slate-400 hover:text-white border border-white/5 transition-all cursor-pointer active:scale-95 items-center justify-center ${
               isCollapsed ? 'hidden' : 'flex'
             }`}
             title={isCollapsed ? (isEn ? 'Expand sidebar' : 'توسيع القائمة') : (isEn ? 'Collapse sidebar' : 'طي القائمة')}
@@ -360,7 +361,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <button
               type="button"
               onClick={onToggleLanguage}
-              className="p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-slate-400 hover:text-[#D9B978] border border-white/5 transition-all text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95"
+              className="min-w-[40px] min-h-[40px] p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-slate-400 hover:text-[#D9B978] border border-white/5 transition-all text-xs font-black flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+              aria-label={isEn ? 'التحويل إلى العربية' : 'Switch to English'}
               title={isEn ? 'التحويل إلى العربية' : 'Switch to English'}
             >
               <Globe size={13} className="text-[#D9B978]" />
@@ -371,7 +373,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <button
               type="button"
               onClick={onOpenToolsHub}
-              className="relative p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-slate-400 hover:text-[#D9B978] border border-white/5 transition-all cursor-pointer active:scale-95"
+              className="relative min-w-[40px] min-h-[40px] p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-slate-400 hover:text-[#D9B978] border border-white/5 transition-all cursor-pointer active:scale-95 flex items-center justify-center"
+              aria-label={isEn ? 'Tools & Important Options' : 'مركز الأدوات والخيارات المهمة'}
               title={isEn ? 'Tools & Important Options' : 'مركز الأدوات والخيارات المهمة'}
             >
               <Sparkles size={14} />
@@ -394,7 +397,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <button
               type="button"
               onClick={toggleCollapse}
-              className="p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-slate-400 hover:text-white border border-white/5 cursor-pointer"
+              className="min-w-[40px] min-h-[40px] p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-slate-400 hover:text-white border border-white/5 cursor-pointer flex items-center justify-center"
+              aria-label={isEn ? 'Expand sidebar' : 'توسيع القائمة'}
               title={isEn ? 'Expand sidebar' : 'توسيع القائمة'}
             >
               {isRtl ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
