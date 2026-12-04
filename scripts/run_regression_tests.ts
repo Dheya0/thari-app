@@ -24,7 +24,8 @@ import { Debt, RecurringRule, Transaction, AppState, Wallet } from '../types';
 import { validateAndInspectBackup, mergeRestoredState, runBackupServiceTests } from '../services/backupService';
 import { recordAuditLog, getAuditLogs, clearAuditLogs, calculateWalletBalances, calculateConsolidatedPosition, calculateDateBasedGrowth } from '../services/balanceEngine';
 import { deriveFinancialInsights } from '../utils/insights';
-import { buildExcelReportCSV } from '../services/reports/reportExportService';
+import { buildExcelReportCSV, buildPrintableReportHTML } from '../services/reports/reportExportService';
+import { normalizeReportDate } from '../services/reports/reportCanvasPdfRenderer';
 import { generateFinancialReportSync } from '../services/reports/reportService';
 import { saveSecureStateSync, loadSecureState } from '../utils/secureStorage';
 
@@ -886,7 +887,7 @@ console.log('\n--- Test Suite 14: Multi-Wallet Isolation, Currency Separation, &
     const prevAnchor = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const prevPrefix = `${prevAnchor.getFullYear()}-${String(prevAnchor.getMonth() + 1).padStart(2, '0')}`;
     const growthTxs: Transaction[] = [
-      { id: 'g-cur', walletId: 'w', type: 'income', amount: 1000, currency: 'SAR', categoryId: 'c', date: `${monthPrefix}-05`, note: 'cur', frequency: 'once' },
+      { id: 'g-cur', walletId: 'w', type: 'income', amount: 1000, currency: 'SAR', categoryId: 'c', date: `${monthPrefix}-01`, note: 'cur', frequency: 'once' },
       { id: 'g-prev', walletId: 'w', type: 'income', amount: 500, currency: 'SAR', categoryId: 'c', date: `${prevPrefix}-28`, note: 'prev', frequency: 'once' },
     ];
     const growth = calculateDateBasedGrowth(growthTxs, 'SAR', DEFAULT_EXCHANGE_RATES);
@@ -1006,6 +1007,52 @@ console.log('\n--- Test Suite 14: Multi-Wallet Isolation, Currency Separation, &
     const sarClosingB = sarStreamB?.closingBalance;
     assert(sarClosingB === sarBreakdown?.closingBalance,
       `Currency stream closing matches breakdown closing (SAR ${sarClosingB} vs ${sarBreakdown?.closingBalance})`);
+  }
+
+  // --- Test Suite 16: PDF & Printable Report Formatting Invariants ---
+  console.log('\n--- Test Suite 16: PDF & Printable Report Formatting Invariants ---');
+  {
+    assert(
+      normalizeReportDate('2026-11-08T19:10:09.741Z') === '2026-11-08',
+      'normalizeReportDate strips ISO timestamp to YYYY-MM-DD'
+    );
+    assert(
+      normalizeReportDate('2026-11-29') === '2026-11-29',
+      'normalizeReportDate preserves clean YYYY-MM-DD'
+    );
+
+    const multiWallets: Wallet[] = [
+      { id: 'pw-1', name: 'محفظة عدن', currencyCode: 'YER_ADEN', openingBalance: 100000, balance: 100000, type: 'cash', color: '#10b981' },
+      { id: 'pw-2', name: 'منطقة ستارلنك', currencyCode: 'USD', openingBalance: 500, balance: 500, type: 'bank', color: '#3b82f6' },
+    ];
+    const multiTxs: Transaction[] = [
+      { id: 'pt-0', walletId: 'pw-1', type: 'expense', amount: 24000, currency: 'YER_ADEN', categoryId: 'cat-1', date: '2026-11-08T19:10:09.741Z', note: 'اقراض مبلغ', frequency: 'once' },
+      ...Array.from({ length: 24 }, (_, idx) => ({
+        id: `pt-usd-${idx + 1}`,
+        walletId: 'pw-2',
+        type: (idx % 2 === 0 ? 'income' : 'expense') as 'income' | 'expense',
+        amount: 50 + idx,
+        currency: 'USD',
+        categoryId: 'cat-1',
+        date: `2026-11-${String((idx % 28) + 1).padStart(2, '0')}`,
+        note: `عملية ستارلنك رقم ${idx + 1}`,
+        frequency: 'once' as const,
+      })),
+    ];
+
+    const detailedModel = generateFinancialReportSync({
+      transactions: multiTxs,
+      categories: [{ id: 'cat-1', name: 'عام', type: 'expense', icon: 'Tag', color: '#64748b' }],
+      wallets: multiWallets,
+      baseCurrencyCode: 'YER_ADEN',
+      exchangeRates: DEFAULT_EXCHANGE_RATES,
+      params: { type: 'detailed', language: 'ar' },
+    });
+
+    const printableHtml = buildPrintableReportHTML(detailedModel);
+    assert(!printableHtml.includes('T19:10:09.741Z'), 'Printable report strips raw ISO timestamps');
+    assert(!/>\s*\d+\.5\s*</.test(printableHtml), 'Printable report row indices are strictly integers (no 5.5, 6.5 bug)');
+    assert(printableHtml.includes('dir="ltr"') && printableHtml.includes('YER_ADEN'), 'Printable report isolates LTR numbers and YER_ADEN badges');
   }
 
   console.log('\n=============================================');

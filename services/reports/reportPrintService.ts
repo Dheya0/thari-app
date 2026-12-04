@@ -7,6 +7,7 @@ import {
   ReportGoalItem,
   ReportWalletLedgerGroup,
 } from './reportTypes';
+import { normalizeReportDate, renderReportToPdfBlob } from './reportCanvasPdfRenderer';
 
 /**
  * Escapes text for safe inclusion into HTML strings
@@ -23,6 +24,28 @@ function esc(text?: string | number | null): string {
 function formatNum(val?: number | null): string {
   if (val === null || val === undefined || isNaN(val)) return '0';
   return Math.round(val).toLocaleString('en-US');
+}
+
+function formatLtrNum(val?: number | null, sign: '' | '+' | '-' | 'auto' = ''): string {
+  const n = val === null || val === undefined || isNaN(val) ? 0 : Math.round(val);
+  const absStr = Math.abs(n).toLocaleString('en-US');
+  let prefix = '';
+  if (sign === '+') prefix = '+';
+  else if (sign === '-') prefix = '-';
+  else if (sign === 'auto') prefix = n > 0 ? '+' : n < 0 ? '-' : '';
+  else if (n < 0) prefix = '-';
+  return `<span dir="ltr" style="display:inline-block; unicode-bidi:isolate; white-space:nowrap;">${prefix}${absStr}</span>`;
+}
+
+function formatAmountWithSym(val?: number | null, sym?: string, sign: '' | '+' | '-' | 'auto' = ''): string {
+  const numHtml = formatLtrNum(val, sign);
+  const cleanSym = (sym || '').trim();
+  if (!cleanSym) return numHtml;
+  return `${numHtml}&nbsp;<span style="display:inline-block; font-size:0.9em; opacity:0.85; white-space:nowrap;">${esc(cleanSym)}</span>`;
+}
+
+function formatCurrencyPill(code: string): string {
+  return `<span dir="ltr" style="display:inline-block; unicode-bidi:isolate; white-space:nowrap; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:4px; padding:1px 6px; font-size:9.5px; font-weight:700; color:#1e293b;">${esc(code)}</span>`;
 }
 
 /**
@@ -121,12 +144,13 @@ export function buildPrintableReportHTML(model: ReportModel): string {
         <tr>
           <td style="width: 68%; text-align: right; vertical-align: middle; padding-bottom: 6px;">
             <div style="font-size: 13px; font-weight: 800; color: #0f172a; line-height: 20px;">
-              ثَـــري • ${esc(reportTitleAr)} (تابع)
+              <span style="display:inline-block; background:#0f172a; color:#fbbf24; padding:1px 8px; border-radius:4px; font-size:10.5px; margin-left:6px;">ثري</span>
+              ${esc(reportTitleAr)} (تابع)
             </div>
           </td>
           <td style="width: 32%; text-align: left; vertical-align: middle; padding-bottom: 6px;">
             <div style="font-size: 10.5px; font-weight: 700; color: #334155; line-height: 18px;">
-              الحساب: ${esc(account.name)} • صفحة ${pageNum} من ${totalPages}
+              الحساب: ${esc(account.name)} &nbsp;|&nbsp; صفحة ${pageNum} من ${totalPages}
             </div>
           </td>
         </tr>
@@ -184,7 +208,7 @@ export function buildPrintableReportHTML(model: ReportModel): string {
               الرصيد الافتتاحي العام
             </div>
             <div style="font-size: 13px; font-weight: 800; color: #0f172a; line-height: 19px;">
-              ${formatNum(kpis.openingBalance)} ${esc(baseSymbol)}
+              ${formatAmountWithSym(kpis.openingBalance, baseSymbol)}
             </div>
           </div>
         </td>
@@ -194,7 +218,7 @@ export function buildPrintableReportHTML(model: ReportModel): string {
               إجمالي المقبوضات (الوارد)
             </div>
             <div style="font-size: 13px; font-weight: 800; color: #15803d; line-height: 19px;">
-              +${formatNum(kpis.totalIncome)} ${esc(baseSymbol)}
+              ${formatAmountWithSym(kpis.totalIncome, baseSymbol, '+')}
             </div>
           </div>
         </td>
@@ -204,7 +228,7 @@ export function buildPrintableReportHTML(model: ReportModel): string {
               إجمالي المنصرفات (الصادر)
             </div>
             <div style="font-size: 13px; font-weight: 800; color: #be123c; line-height: 19px;">
-              -${formatNum(kpis.totalExpense)} ${esc(baseSymbol)}
+              ${formatAmountWithSym(kpis.totalExpense, baseSymbol, '-')}
             </div>
           </div>
         </td>
@@ -214,7 +238,7 @@ export function buildPrintableReportHTML(model: ReportModel): string {
               الرصيد الختامي الموحد
             </div>
             <div style="font-size: 13px; font-weight: 800; color: #fbbf24; line-height: 19px;">
-              ${formatNum(kpis.closingBalance)} ${esc(baseSymbol)}
+              ${formatAmountWithSym(kpis.closingBalance, baseSymbol)}
             </div>
           </div>
         </td>
@@ -233,13 +257,13 @@ export function buildPrintableReportHTML(model: ReportModel): string {
         <table class="report-table">
           <thead>
             <tr>
-              <th style="width: 22%; text-align: right;">اسم المحفظة</th>
-              <th style="width: 10%; text-align: center;">العملة</th>
+              <th style="width: 20%; text-align: right;">اسم المحفظة</th>
+              <th style="width: 13%; text-align: center;">العملة</th>
               <th style="width: 15%; text-align: right;">الرصيد الافتتاحي</th>
               <th style="width: 15%; text-align: right; color: #86efac;">إجمالي الوارد (+)</th>
               <th style="width: 15%; text-align: right; color: #fca5a5;">إجمالي المنصرف (-)</th>
               <th style="width: 15%; text-align: right; color: #fde68a;">الرصيد الختامي (=)</th>
-              <th style="width: 8%; text-align: center;">العمليات</th>
+              <th style="width: 7%; text-align: center;">العمليات</th>
             </tr>
           </thead>
           <tbody>
@@ -248,11 +272,11 @@ export function buildPrintableReportHTML(model: ReportModel): string {
               return `
                 <tr>
                   <td style="text-align: right; font-weight: 800; color: #0f172a;">${esc(w.walletName)}</td>
-                  <td style="text-align: center; font-weight: 700; color: #475569;">${esc(w.currencyCode)}</td>
-                  <td style="text-align: right; font-weight: 700; color: #334155;">${formatNum(w.openingBalance)} ${esc(sym)}</td>
-                  <td style="text-align: right; font-weight: 800; color: #15803d;">+${formatNum(w.totalIncome)} ${esc(sym)}</td>
-                  <td style="text-align: right; font-weight: 800; color: #be123c;">-${formatNum(w.totalExpense)} ${esc(sym)}</td>
-                  <td style="text-align: right; font-weight: 800; color: #0f172a; background: #fffbeb;">${formatNum(w.closingBalance)} ${esc(sym)}</td>
+                  <td style="text-align: center; white-space: nowrap;">${formatCurrencyPill(w.currencyCode)}</td>
+                  <td style="text-align: right; font-weight: 700; color: #334155; white-space: nowrap;">${formatAmountWithSym(w.openingBalance, sym)}</td>
+                  <td style="text-align: right; font-weight: 800; color: #15803d; white-space: nowrap;">${formatAmountWithSym(w.totalIncome, sym, '+')}</td>
+                  <td style="text-align: right; font-weight: 800; color: #be123c; white-space: nowrap;">${formatAmountWithSym(w.totalExpense, sym, '-')}</td>
+                  <td style="text-align: right; font-weight: 800; color: #0f172a; background: #fffbeb; white-space: nowrap;">${formatAmountWithSym(w.closingBalance, sym)}</td>
                   <td style="text-align: center; font-weight: 700; color: #475569;">${w.transactions.length}</td>
                 </tr>
               `;
@@ -304,10 +328,10 @@ export function buildPrintableReportHTML(model: ReportModel): string {
     return `
       <tr>
         <td style="text-align: center; color: #475569; font-size: 10.5px; padding: 8px 6px; font-weight: 700;">
-          ${idx + 1}
+          ${Math.round(idx) + 1}
         </td>
         <td style="text-align: center; font-size: 10.5px; color: #1e293b; white-space: nowrap; padding: 8px 6px; font-weight: 700;">
-          ${esc(tx.date)}
+          <span dir="ltr" style="display:inline-block; unicode-bidi:isolate;">${esc(normalizeReportDate(tx.date))}</span>
         </td>
         <td style="text-align: right; color: #0f172a; padding: 8px 10px;">
           <div style="font-size: 11px; line-height: 18px; font-weight: 700; color: #0f172a;">
@@ -323,13 +347,13 @@ export function buildPrintableReportHTML(model: ReportModel): string {
           ${esc(tx.categoryName)}
         </td>
         <td style="text-align: right; font-weight: 800; color: #be123c; white-space: nowrap; font-size: 11px; padding: 8px 8px;">
-          ${isOutflow ? `-${formatNum(tx.originalAmount)}` : '-'}
+          ${isOutflow ? formatLtrNum(tx.originalAmount, '-') : '—'}
         </td>
         <td style="text-align: right; font-weight: 800; color: #15803d; white-space: nowrap; font-size: 11px; padding: 8px 8px;">
-          ${isInflow ? `+${formatNum(tx.originalAmount)}` : '-'}
+          ${isInflow ? formatLtrNum(tx.originalAmount, '+') : '—'}
         </td>
         <td style="text-align: right; font-weight: 800; color: #0f172a; white-space: nowrap; font-size: 11px; background: #fffbeb; padding: 8px 8px;">
-          ${effectiveBal !== undefined ? formatNum(effectiveBal) : '-'}
+          ${effectiveBal !== undefined ? formatLtrNum(effectiveBal) : '—'}
         </td>
       </tr>
     `;
@@ -425,7 +449,7 @@ export function buildPrintableReportHTML(model: ReportModel): string {
         }
 
         const effectiveMax = sectionsByPage.length === 0 ? PAGE_1_MAX_WEIGHT : PAGE_N_MAX_WEIGHT;
-        const effectiveAvailable = effectiveMax - currentPageWeight;
+        const effectiveAvailable = Math.floor(effectiveMax - currentPageWeight);
         const rowsToTake = Math.min(Math.max(2, effectiveAvailable - 2), wTxs.length - txIdx);
         const chunk = wTxs.slice(txIdx, txIdx + rowsToTake);
 
@@ -444,8 +468,8 @@ export function buildPrintableReportHTML(model: ReportModel): string {
           startIndex: txIdx,
         });
 
-        currentPageWeight += (chunk.length + 2.5);
-        txIdx += rowsToTake;
+        currentPageWeight += (chunk.length + 3);
+        txIdx += chunk.length;
         isFirstChunkOfWallet = false;
 
         if (currentPageWeight >= effectiveMax) {
@@ -479,33 +503,33 @@ export function buildPrintableReportHTML(model: ReportModel): string {
         : '';
 
       const sectionsHTML = pageSections.map(sec => {
-        const walletBannerTitle = sec.isContinuation
-          ? `محفظة: ${esc(sec.walletName)} (${esc(sec.currencyCode)}) - تابع كشف المحفظة`
-          : `كشف حساب محفظة: ${esc(sec.walletName)} (${esc(sec.currencyCode)}) • ${sec.totalWalletTxs} عملية`;
+        const walletSubLabel = sec.isContinuation
+          ? 'تابع كشف حساب المحفظة'
+          : `كشف حساب محفظة (${sec.totalWalletTxs} عملية)`;
 
         // 5-Column Wallet Summary Banner (Each metric in its own <td> cell to prevent any text collision)
         const walletHeaderHTML = `
           <table style="width: 100%; border-collapse: collapse; background: #f1f5f9; border: 1.5px solid #94a3b8; margin: 10px 0 4px 0; table-layout: fixed;">
             <tr>
               <td style="width: 32%; padding: 7px 10px; text-align: right; vertical-align: middle; border-left: 1px solid #cbd5e1; background: #e2e8f0;">
-                <div style="font-size: 9px; font-weight: 700; color: #475569; line-height: 14px;">اسم المحفظة والعملة</div>
-                <div style="font-size: 11.5px; font-weight: 800; color: #0f172a; line-height: 18px;">${walletBannerTitle}</div>
+                <div style="font-size: 9px; font-weight: 700; color: #475569; line-height: 15px; margin-bottom: 2px;">${walletSubLabel} &nbsp; ${formatCurrencyPill(sec.currencyCode)}</div>
+                <div style="font-size: 11.5px; font-weight: 800; color: #0f172a; line-height: 18px;">${esc(sec.walletName)}</div>
               </td>
               <td style="width: 17%; padding: 7px 8px; text-align: right; vertical-align: middle; border-left: 1px solid #cbd5e1;">
                 <div style="font-size: 9px; font-weight: 700; color: #64748b; line-height: 14px;">الرصيد الافتتاحي</div>
-                <div style="font-size: 11px; font-weight: 800; color: #0f172a; line-height: 17px;">${formatNum(sec.openingBal)} ${esc(sec.sym)}</div>
+                <div style="font-size: 11px; font-weight: 800; color: #0f172a; line-height: 17px;">${formatAmountWithSym(sec.openingBal, sec.sym)}</div>
               </td>
               <td style="width: 17%; padding: 7px 8px; text-align: right; vertical-align: middle; border-left: 1px solid #cbd5e1;">
                 <div style="font-size: 9px; font-weight: 700; color: #166534; line-height: 14px;">إجمالي الوارد (+)</div>
-                <div style="font-size: 11px; font-weight: 800; color: #15803d; line-height: 17px;">+${formatNum(sec.income)} ${esc(sec.sym)}</div>
+                <div style="font-size: 11px; font-weight: 800; color: #15803d; line-height: 17px;">${formatAmountWithSym(sec.income, sec.sym, '+')}</div>
               </td>
               <td style="width: 17%; padding: 7px 8px; text-align: right; vertical-align: middle; border-left: 1px solid #cbd5e1;">
                 <div style="font-size: 9px; font-weight: 700; color: #9f1239; line-height: 14px;">إجمالي المنصرف (-)</div>
-                <div style="font-size: 11px; font-weight: 800; color: #be123c; line-height: 17px;">-${formatNum(sec.expense)} ${esc(sec.sym)}</div>
+                <div style="font-size: 11px; font-weight: 800; color: #be123c; line-height: 17px;">${formatAmountWithSym(sec.expense, sec.sym, '-')}</div>
               </td>
               <td style="width: 17%; padding: 7px 8px; text-align: right; vertical-align: middle; background: #fffbeb;">
                 <div style="font-size: 9px; font-weight: 700; color: #92400e; line-height: 14px;">الرصيد الختامي (=)</div>
-                <div style="font-size: 11.5px; font-weight: 800; color: #0f172a; line-height: 17px;">${formatNum(sec.closingBal)} ${esc(sec.sym)}</div>
+                <div style="font-size: 11.5px; font-weight: 800; color: #0f172a; line-height: 17px;">${formatAmountWithSym(sec.closingBal, sec.sym)}</div>
               </td>
             </tr>
           </table>
@@ -695,10 +719,10 @@ export function buildPrintableReportHTML(model: ReportModel): string {
         <tr>
           <td style="text-align: right; font-weight: 800; color: #0f172a;">${esc(d.personName)}</td>
           <td style="text-align: center; font-weight: 700; color: ${d.type === 'to_me' ? '#15803d' : '#be123c'};">${esc(d.typeLabelAr)}</td>
-          <td style="text-align: right; font-weight: 700;">${formatNum(d.originalAmount)} ${esc(d.currency)}</td>
-          <td style="text-align: right; font-weight: 700; color: #15803d;">${formatNum(d.paidAmount)} ${esc(d.currency)}</td>
-          <td style="text-align: right; font-weight: 800; color: #be123c;">${formatNum(d.remainingAmount)} ${esc(d.currency)}</td>
-          <td style="text-align: center; font-size: 10px;">${esc(d.dueDate || '-')}</td>
+          <td style="text-align: right; font-weight: 700; white-space: nowrap;">${formatAmountWithSym(d.originalAmount, d.currency)}</td>
+          <td style="text-align: right; font-weight: 700; color: #15803d; white-space: nowrap;">${formatAmountWithSym(d.paidAmount, d.currency)}</td>
+          <td style="text-align: right; font-weight: 800; color: #be123c; white-space: nowrap;">${formatAmountWithSym(d.remainingAmount, d.currency)}</td>
+          <td style="text-align: center; font-size: 10px; white-space: nowrap;"><span dir="ltr" style="display:inline-block; unicode-bidi:isolate;">${esc(normalizeReportDate(d.dueDate))}</span></td>
           <td style="text-align: center; font-weight: 700;">${esc(d.statusLabelAr)}</td>
         </tr>
       `).join('');
@@ -784,11 +808,11 @@ export function buildPrintableReportHTML(model: ReportModel): string {
       const rowsHTML = chunk.map((g) => `
         <tr>
           <td style="text-align: right; font-weight: 800; color: #0f172a;">${esc(g.name)}</td>
-          <td style="text-align: right; font-weight: 700;">${formatNum(g.convertedTarget)} ${esc(baseSymbol)}</td>
-          <td style="text-align: right; font-weight: 800; color: #15803d;">${formatNum(g.convertedCurrent)} ${esc(baseSymbol)}</td>
-          <td style="text-align: right; font-weight: 700;">${formatNum(g.remainingAmount)} ${esc(baseSymbol)}</td>
+          <td style="text-align: right; font-weight: 700; white-space: nowrap;">${formatAmountWithSym(g.convertedTarget, baseSymbol)}</td>
+          <td style="text-align: right; font-weight: 800; color: #15803d; white-space: nowrap;">${formatAmountWithSym(g.convertedCurrent, baseSymbol)}</td>
+          <td style="text-align: right; font-weight: 700; white-space: nowrap;">${formatAmountWithSym(g.remainingAmount, baseSymbol)}</td>
           <td style="text-align: center; font-weight: 800;">${g.progressPercent.toFixed(1)}%</td>
-          <td style="text-align: center; font-size: 10px;">${esc(g.deadline || '-')}</td>
+          <td style="text-align: center; font-size: 10px; white-space: nowrap;"><span dir="ltr" style="display:inline-block; unicode-bidi:isolate;">${esc(normalizeReportDate(g.deadline))}</span></td>
           <td style="text-align: center; font-weight: 700; color: ${g.isCompleted ? '#15803d' : '#b45309'};">${g.isCompleted ? 'مكتمل' : 'قيد الإنجاز'}</td>
         </tr>
       `).join('');
@@ -854,12 +878,12 @@ export function buildPrintableReportHTML(model: ReportModel): string {
               ${currencyBreakdown.map((cb) => `
                 <tr>
                   <td style="text-align: right; font-weight: 800;">${esc(cb.metadata?.nameAr || cb.code)}</td>
-                  <td style="text-align: center; font-weight: 700;">${esc(cb.code)}</td>
-                  <td style="text-align: right; font-weight: 700;">${formatNum(cb.openingBalance)}</td>
-                  <td style="text-align: right; font-weight: 800; color: #15803d;">+${formatNum(cb.income)}</td>
-                  <td style="text-align: right; font-weight: 800; color: #be123c;">-${formatNum(cb.expense)}</td>
-                  <td style="text-align: right; font-weight: 800; background: #fffbeb;">${formatNum(cb.closingBalance)}</td>
-                  <td style="text-align: right; font-weight: 800; color: #b45309;">${formatNum(cb.convertedClosingToBase || cb.convertedNetToBase)}</td>
+                  <td style="text-align: center; white-space: nowrap;">${formatCurrencyPill(cb.code)}</td>
+                  <td style="text-align: right; font-weight: 700; white-space: nowrap;">${formatLtrNum(cb.openingBalance)}</td>
+                  <td style="text-align: right; font-weight: 800; color: #15803d; white-space: nowrap;">${formatLtrNum(cb.income, '+')}</td>
+                  <td style="text-align: right; font-weight: 800; color: #be123c; white-space: nowrap;">${formatLtrNum(cb.expense, '-')}</td>
+                  <td style="text-align: right; font-weight: 800; background: #fffbeb; white-space: nowrap;">${formatLtrNum(cb.closingBalance)}</td>
+                  <td style="text-align: right; font-weight: 800; color: #b45309; white-space: nowrap;">${formatLtrNum(cb.convertedClosingToBase || cb.convertedNetToBase)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -907,12 +931,12 @@ export function buildPrintableReportHTML(model: ReportModel): string {
               <tbody>
                 ${currencyBreakdown.map((cb) => `
                   <tr>
-                    <td style="text-align: right; font-weight: 800;">${esc(cb.metadata?.nameAr || cb.code)} (${esc(cb.code)})</td>
-                    <td style="text-align: right; font-weight: 700;">${formatNum(cb.openingBalance)} ${esc(cb.metadata?.symbol || '')}</td>
-                    <td style="text-align: right; font-weight: 800; color: #15803d;">+${formatNum(cb.income)} ${esc(cb.metadata?.symbol || '')}</td>
-                    <td style="text-align: right; font-weight: 800; color: #be123c;">-${formatNum(cb.expense)} ${esc(cb.metadata?.symbol || '')}</td>
-                    <td style="text-align: right; font-weight: 800;">${cb.net >= 0 ? '+' : ''}${formatNum(cb.net)} ${esc(cb.metadata?.symbol || '')}</td>
-                    <td style="text-align: right; font-weight: 800; background: #fffbeb;">${formatNum(cb.closingBalance)} ${esc(cb.metadata?.symbol || '')}</td>
+                    <td style="text-align: right; font-weight: 800;">${esc(cb.metadata?.nameAr || cb.code)} &nbsp; ${formatCurrencyPill(cb.code)}</td>
+                    <td style="text-align: right; font-weight: 700; white-space: nowrap;">${formatAmountWithSym(cb.openingBalance, cb.metadata?.symbol || '')}</td>
+                    <td style="text-align: right; font-weight: 800; color: #15803d; white-space: nowrap;">${formatAmountWithSym(cb.income, cb.metadata?.symbol || '', '+')}</td>
+                    <td style="text-align: right; font-weight: 800; color: #be123c; white-space: nowrap;">${formatAmountWithSym(cb.expense, cb.metadata?.symbol || '', '-')}</td>
+                    <td style="text-align: right; font-weight: 800; white-space: nowrap;">${formatAmountWithSym(cb.net, cb.metadata?.symbol || '', 'auto')}</td>
+                    <td style="text-align: right; font-weight: 800; background: #fffbeb; white-space: nowrap;">${formatAmountWithSym(cb.closingBalance, cb.metadata?.symbol || '')}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -1141,101 +1165,10 @@ export function printHtmlViaIframe(htmlContent: string): Promise<boolean> {
 
 /**
  * Generates a high-fidelity paginated A4 PDF Blob from ReportModel.
- * Renders inside an isolated 794px A4 iframe so mobile screen widths (375px) and dark-mode app styles
- * never squash columns or interfere with Arabic typography.
+ * Uses native HTML5 Canvas 2D rendering (reportCanvasPdfRenderer) so Arabic shaping, word spacing,
+ * BiDi numbers/signs, currency badges, and multi-page wallet ledgers render crisply across
+ * Web, iOS WKWebView, and Android WebView without html2canvas text squishing.
  */
 export async function generatePdfBlobFromModel(model: ReportModel): Promise<Blob> {
-  const htmlContent = buildPrintableReportHTML(model);
-
-  const iframe = document.createElement('iframe');
-  iframe.id = 'thari-pdf-iframe-' + Date.now();
-  iframe.style.position = 'fixed';
-  iframe.style.top = '0';
-  iframe.style.left = '-9999px';
-  iframe.style.width = '794px';
-  iframe.style.height = '1122px';
-  iframe.style.border = 'none';
-  iframe.style.backgroundColor = '#ffffff';
-  iframe.style.zIndex = '-9999';
-  iframe.style.pointerEvents = 'none';
-  document.body.appendChild(iframe);
-
-  try {
-    const iframeDoc = iframe.contentWindow?.document;
-    if (!iframeDoc) {
-      throw new Error('Could not initialize PDF rendering frame');
-    }
-
-    iframeDoc.open();
-    iframeDoc.write(htmlContent);
-    iframeDoc.close();
-
-    // Wait for fonts in both parent document and iframe document
-    if (document.fonts && document.fonts.ready) {
-      try {
-        await document.fonts.ready;
-      } catch (e) {
-        console.warn('Parent fonts ready check error:', e);
-      }
-    }
-    if ((iframeDoc as any).fonts && (iframeDoc as any).fonts.ready) {
-      try {
-        await (iframeDoc as any).fonts.ready;
-      } catch (e) {
-        console.warn('Iframe fonts ready check error:', e);
-      }
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
-    const pageElements = Array.from(iframeDoc.querySelectorAll('.report-page')) as HTMLElement[];
-    const html2canvas = (await import('html2canvas')).default;
-    const { jsPDF } = await import('jspdf');
-
-    const pdf = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
-      compress: true,
-    });
-
-    const pdfWidth = 210;
-    const pdfHeight = 297;
-
-    const elementsToRender = pageElements.length > 0 ? pageElements : [iframeDoc.body];
-
-    for (let i = 0; i < elementsToRender.length; i++) {
-      const el = elementsToRender[i];
-
-      const canvas = await html2canvas(el, {
-        scale: 2.0,
-        useCORS: true,
-        logging: false,
-        width: 794,
-        height: 1122,
-        windowWidth: 794,
-        windowHeight: 1122,
-        backgroundColor: '#ffffff',
-        scrollX: 0,
-        scrollY: 0,
-      });
-
-      const imgData = canvas.toDataURL('image/jpeg', 0.96);
-
-      if (i > 0) {
-        pdf.addPage('a4', 'portrait');
-      }
-
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
-
-      canvas.width = 0;
-      canvas.height = 0;
-    }
-
-    return pdf.output('blob');
-  } finally {
-    if (iframe.parentNode) {
-      iframe.parentNode.removeChild(iframe);
-    }
-  }
+  return renderReportToPdfBlob(model);
 }

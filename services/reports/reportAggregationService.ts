@@ -505,13 +505,21 @@ export function buildReportModel(context: AggregationContext): ReportModel {
       ? t.amount
       : convertCurrency(t.amount, tCurr, targetCurrencyCode, exchangeRates);
 
+    const rawDateStr = String(t.date || '').trim();
+    const isoDateMatch = rawDateStr.match(/^(\d{4}-\d{2}-\d{2})/);
     const d = new Date(t.date);
+    const normalizedDate = isoDateMatch
+      ? isoDateMatch[1]
+      : (!isNaN(d.getTime())
+        ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        : rawDateStr.slice(0, 10) || '-');
+
     const formattedDateAr = !isNaN(d.getTime())
       ? d.toLocaleDateString('ar-SA', { year: 'numeric', month: 'short', day: 'numeric' })
-      : t.date;
+      : normalizedDate;
     const formattedDateEn = !isNaN(d.getTime())
       ? d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-      : t.date;
+      : normalizedDate;
 
     const typeLabelAr = t.type === 'income' ? 'إيراد' : (t.type === 'transfer_to_goal' ? 'تحويل لهدف' : (t.type === 'transfer' ? 'تحويل' : 'مصروف'));
     const typeLabelEn = t.type === 'income' ? 'Income' : (t.type === 'transfer_to_goal' ? 'Goal Transfer' : (t.type === 'transfer' ? 'Transfer' : 'Expense'));
@@ -528,7 +536,7 @@ export function buildReportModel(context: AggregationContext): ReportModel {
     return {
       id: t.id || `tx-${idx}`,
       index: idx + 1,
-      date: t.date,
+      date: normalizedDate,
       formattedDateAr,
       formattedDateEn,
       type: t.type,
