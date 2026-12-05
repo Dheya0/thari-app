@@ -1,34 +1,34 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { 
-  User, 
-  Trash2, 
-  CheckCircle, 
-  Clock, 
-  Plus, 
-  X, 
-  ArrowUpRight, 
-  ArrowDownLeft, 
-  Wallet as WalletIcon, 
-  Calendar, 
-  Edit3, 
-  UserMinus, 
-  UserPlus, 
-  Info, 
-  Link2, 
-  Link2Off, 
-  EyeOff, 
-  GripHorizontal, 
-  ChevronDown, 
-  ChevronUp, 
-  Users, 
-  Receipt, 
-  CreditCard, 
-  Check, 
-  AlertCircle, 
-  Scale, 
-  Search, 
-  Filter, 
+import {
+  User,
+  Trash2,
+  CheckCircle,
+  Clock,
+  Plus,
+  X,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Wallet as WalletIcon,
+  Calendar,
+  Edit3,
+  UserMinus,
+  UserPlus,
+  Info,
+  Link2,
+  Link2Off,
+  EyeOff,
+  GripHorizontal,
+  ChevronDown,
+  ChevronUp,
+  Users,
+  Receipt,
+  CreditCard,
+  Check,
+  AlertCircle,
+  Scale,
+  Search,
+  Filter,
   History,
   Phone,
   Tag,
@@ -44,6 +44,7 @@ import {
   Sparkles,
   FileText
 } from 'lucide-react';
+import { FormModalShell } from './ui/FormModalShell';
 import { DebtVoucherModal } from './DebtVoucherModal';
 import { Debt, Wallet, DebtInstallment, DebtPayment } from '../types';
 import { 
@@ -1296,293 +1297,242 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
 
       {/* MODAL 3: PAYMENT HISTORY MODAL */}
       {historyModalDebt && typeof document !== 'undefined' && createPortal(
-        <div 
-          className="fixed inset-0 bg-[#0A0D10]/85 backdrop-blur-md z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain no-print"
-          onClick={(e) => { if (e.target === e.currentTarget) setHistoryModalDebt(null); }}
+        <FormModalShell
+          isOpen={true}
+          onClose={() => setHistoryModalDebt(null)}
+          title={t.paymentHistory}
+          subtitle={historyModalDebt.personName}
+          icon={
+            <div className="w-9 h-9 rounded-xl bg-[#D9B978]/15 border border-[#D9B978]/30 flex items-center justify-center text-[#D9B978]">
+              <History size={18} />
+            </div>
+          }
+          size="sm"
+          zIndexClass="z-[99999]"
+          language={isRtl ? 'ar' : 'en'}
+          footer={
+            <button
+              type="button"
+              onClick={() => setHistoryModalDebt(null)}
+              className="w-full min-h-[46px] py-3 bg-[#1A212B] hover:bg-[#232C39] text-slate-200 font-bold text-xs sm:text-sm rounded-2xl border border-white/[0.08] transition-all"
+            >
+              {isRtl ? 'إغلاق' : 'Close'}
+            </button>
+          }
         >
-          <div 
-            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/10 overflow-hidden max-h-[90dvh] sm:max-h-[85dvh] flex flex-col min-h-0 text-start my-auto" 
-            dir={isRtl ? 'rtl' : 'ltr'}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-center mb-3 pb-2 border-b border-white/5">
-              <div>
-                <h3 className="text-base font-black text-white flex items-center gap-2">
-                  <History size={18} className="text-[#D9B978]" />
-                  {t.paymentHistory}
-                </h3>
-                <p className="text-xs text-slate-400 font-bold">{historyModalDebt.personName}</p>
-              </div>
-              <button 
-                onClick={() => setHistoryModalDebt(null)}
-                className="p-1.5 bg-slate-800 rounded-xl text-slate-400 hover:text-white active:scale-90 transition-all"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2.5 px-1 pb-4 overscroll-contain">
-              {(!historyModalDebt.payments || historyModalDebt.payments.length === 0) ? (
-                <div className="text-center py-8 text-slate-500 text-xs font-bold">
-                  {historyModalDebt.paidAmount > 0 ? (
-                    <div className="bg-[#0A0D10] p-4 rounded-2xl border border-white/10">
-                      <p className="text-emerald-400 font-black text-sm mb-1">
-                        {isRtl ? 'تم سداد' : 'Paid'}: {historyModalDebt.paidAmount.toLocaleString()} {getDebtCurrencySymbol(historyModalDebt.currency)}
-                      </p>
-                    </div>
-                  ) : (
-                    <p>{isRtl ? 'لم يتم تسجيل أي دفعات سداد لهذا الدين حتى الآن.' : 'No payments recorded yet.'}</p>
-                  )}
-                </div>
-              ) : (
-                historyModalDebt.payments.map((p, idx) => (
-                  <div key={p.id || idx} className="p-3 bg-[#0A0D10] rounded-2xl border border-white/10 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-emerald-400 font-black text-sm">
-                          +{p.amount.toLocaleString()} {getDebtCurrencySymbol(historyModalDebt.currency)}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-500 font-bold mt-0.5">
-                        {isRtl ? 'تاريخ' : 'Date'}: {p.date} {p.note ? `• ${p.note}` : ''}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setVoucherTarget({ debt: historyModalDebt, payment: p })}
-                        className="px-2.5 py-1.5 rounded-xl bg-[#D9B978]/15 hover:bg-[#D9B978]/25 text-[#D9B978] border border-[#D9B978]/30 text-[10px] font-black flex items-center gap-1 transition-all cursor-pointer"
-                        title={isRtl ? 'عرض وطباعة سند القبض' : 'View & Print Receipt'}
-                      >
-                        <FileText size={12} />
-                        <span>{isRtl ? 'سند قبض' : 'Receipt'}</span>
-                      </button>
-                      <CheckCircle size={16} className="text-emerald-400 shrink-0" />
-                    </div>
+          <div className="space-y-2.5" dir={isRtl ? 'rtl' : 'ltr'}>
+            {(!historyModalDebt.payments || historyModalDebt.payments.length === 0) ? (
+              <div className="text-center py-8 text-slate-500 text-xs font-bold">
+                {historyModalDebt.paidAmount > 0 ? (
+                  <div className="bg-[#0A0D10] p-4 rounded-2xl border border-white/10">
+                    <p className="text-emerald-400 font-black text-sm mb-1">
+                      {isRtl ? 'تم سداد' : 'Paid'}: {historyModalDebt.paidAmount.toLocaleString()} {getDebtCurrencySymbol(historyModalDebt.currency)}
+                    </p>
                   </div>
-                ))
-              )}
-            </div>
-
-            <div className="pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom,16px))] sm:pb-2">
-              <button
-                onClick={() => setHistoryModalDebt(null)}
-                className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl transition-all"
-              >
-                {isRtl ? 'إغلاق' : 'Close'}
-              </button>
-            </div>
+                ) : (
+                  <p>{isRtl ? 'لم يتم تسجيل أي دفعات سداد لهذا الدين حتى الآن.' : 'No payments recorded yet.'}</p>
+                )}
+              </div>
+            ) : (
+              historyModalDebt.payments.map((p, idx) => (
+                <div key={p.id || idx} className="p-3.5 bg-[#0A0D10] rounded-2xl border border-white/10 flex items-center justify-between text-xs">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-400 font-black text-sm font-numeric" dir="ltr">
+                        +{p.amount.toLocaleString()} {getDebtCurrencySymbol(historyModalDebt.currency)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 font-bold mt-0.5">
+                      {isRtl ? 'تاريخ' : 'Date'}: {p.date} {p.note ? `• ${p.note}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setVoucherTarget({ debt: historyModalDebt, payment: p })}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#D9B978]/15 hover:bg-[#D9B978]/25 text-[#D9B978] border border-[#D9B978]/30 text-[11px] font-black flex items-center gap-1 transition-all cursor-pointer"
+                      title={isRtl ? 'عرض وطباعة سند القبض' : 'View & Print Receipt'}
+                    >
+                      <FileText size={12} />
+                      <span>{isRtl ? 'سند قبض' : 'Receipt'}</span>
+                    </button>
+                    <CheckCircle size={16} className="text-emerald-400 shrink-0" />
+                  </div>
+                </div>
+              ))
+            )}
           </div>
-        </div>,
+        </FormModalShell>,
         document.body
       )}
 
       {/* MODAL 4: DEBT REMINDER & SHARING MODAL (تذكير بالديون ومشاركتها) */}
       {reminderModalData && typeof document !== 'undefined' && createPortal(
-        <div 
-          className="fixed inset-0 bg-[#0A0D10]/85 backdrop-blur-md z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain no-print"
-          onClick={(e) => { if (e.target === e.currentTarget) setReminderModalData(null); }}
-        >
-          <div 
-            className="bg-[#11161C] w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-6 shadow-2xl border border-[#D9B978]/30 overflow-hidden max-h-[90dvh] sm:max-h-[85dvh] flex flex-col min-h-0 text-start relative my-auto" 
-            dir={isRtl ? 'rtl' : 'ltr'}
-            onClick={e => e.stopPropagation()}
-          >
-            
-            {/* Header */}
-            <div className="flex justify-between items-center mb-3 pb-3 border-b border-white/10 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-[#D9B978]/15 border border-[#D9B978]/30 flex items-center justify-center text-[#D9B978]">
-                  <Bell size={18} />
-                </div>
-                <div>
-                  <h3 className="text-base font-black text-white flex items-center gap-2">
-                    {isRtl ? 'تذكير بالدين ومشاركة الإشعار' : 'Debt Reminder & Notice'}
-                  </h3>
-                  <p className="text-[11px] text-slate-400 font-bold">
-                    {reminderModalData.personName} • {reminderModalData.amount.toLocaleString()} {getDebtCurrencySymbol(reminderModalData.currency)}
-                  </p>
-                </div>
-              </div>
-              <button 
-                onClick={() => setReminderModalData(null)}
-                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-slate-400 hover:text-white active:scale-90 transition-all"
+        <FormModalShell
+          isOpen={true}
+          onClose={() => setReminderModalData(null)}
+          title={isRtl ? 'تذكير بالدين ومشاركة الإشعار' : 'Debt Reminder & Notice'}
+          subtitle={`${reminderModalData.personName} • ${reminderModalData.amount.toLocaleString()} ${getDebtCurrencySymbol(reminderModalData.currency)}`}
+          icon={
+            <div className="w-9 h-9 rounded-xl bg-[#D9B978]/15 border border-[#D9B978]/30 flex items-center justify-center text-[#D9B978]">
+              <Bell size={18} />
+            </div>
+          }
+          size="md"
+          zIndexClass="z-[99999]"
+          language={isRtl ? 'ar' : 'en'}
+          footer={
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleSendWhatsApp}
+                className="min-h-[46px] py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all shadow-lg shadow-emerald-600/20"
               >
-                <X size={16} />
+                <MessageSquare size={16} />
+                <span>{isRtl ? 'إرسال واتساب' : 'WhatsApp'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyReminder}
+                className={`min-h-[46px] py-2.5 px-3 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all shadow-md ${
+                  copiedSuccess
+                    ? 'bg-emerald-500 text-slate-950 font-black'
+                    : 'bg-[#D9B978] hover:bg-[#E5C17B] text-slate-950'
+                }`}
+              >
+                {copiedSuccess ? <CheckCircle size={16} /> : <Copy size={16} />}
+                <span>{copiedSuccess ? (isRtl ? 'تم النسخ ✓' : 'Copied!') : (isRtl ? 'نسخ الرسالة' : 'Copy Text')}</span>
               </button>
             </div>
-
-            {/* Scrollable Content */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 px-1 pb-4 overscroll-contain">
-              
-              {/* Summary Pill */}
-              <div className="bg-[#0A0D10] p-3.5 rounded-2xl border border-white/10 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className={`w-3 h-3 rounded-full ${reminderModalData.type === 'to_me' ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-                  <div>
-                    <p className="text-xs font-black text-white">
-                      {reminderModalData.isPersonStatement 
-                        ? (isRtl ? 'كشف حساب مالي مجمع' : 'Consolidated Statement')
-                        : reminderModalData.type === 'to_me' 
-                        ? (isRtl ? 'دين مستحق لك (تحصيل)' : 'Debt Owed To You') 
-                        : (isRtl ? 'دين مستحق عليك (التزام)' : 'Debt You Owe')}
-                    </p>
-                    {reminderModalData.dueDate && (
-                      <p className="text-[10px] text-slate-400 font-bold mt-0.5 flex items-center gap-1">
-                        <Calendar size={11} className="text-[#D9B978]" />
-                        <span>{isRtl ? 'تاريخ الاستحقاق:' : 'Due Date:'} {reminderModalData.dueDate}</span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="text-end">
-                  <span className={`text-base font-black ${reminderModalData.type === 'to_me' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {reminderModalData.amount.toLocaleString()} <span className="text-xs">{getDebtCurrencySymbol(reminderModalData.currency)}</span>
-                  </span>
-                </div>
-              </div>
-
-              {/* Template Selectors */}
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider px-1">
-                  {isRtl ? 'اختر صيغة ونبرة التذكير المناسبة' : 'Choose Reminder Tone'}
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-1.5">
-                  {[
-                    { id: 'friendly', label: isRtl ? 'ودّي ولطيف' : 'Friendly', icon: '🌟' },
-                    { id: 'commercial', label: isRtl ? 'تجاري ومهني' : 'Commercial', icon: '💼' },
-                    { id: 'formal', label: isRtl ? 'رسمي وموثق' : 'Formal', icon: '📄' },
-                    { id: 'firm', label: isRtl ? 'حازم ومباشر' : 'Firm', icon: '⚡' },
-                    { id: 'urgent', label: isRtl ? 'حاد ومشدد' : 'Urgent', icon: '🚨' },
-                    { id: 'pre_due', label: isRtl ? 'تذكير مبكر' : 'Pre-Due', icon: '⏳' },
-                    { id: 'statement', label: isRtl ? 'كشف ومطابقة' : 'Statement', icon: '📊' },
-                  ].map(tmpl => (
-                    <button
-                      key={tmpl.id}
-                      type="button"
-                      onClick={() => handleTemplateChange(tmpl.id as any)}
-                      className={`p-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center gap-1 ${
-                        reminderTemplateType === tmpl.id
-                          ? 'bg-[#D9B978] text-slate-950 font-black shadow-md ring-2 ring-[#D9B978]/40'
-                          : 'bg-[#0A0D10] text-slate-400 hover:text-white border border-white/10'
-                      }`}
-                    >
-                      <span className="text-sm">{tmpl.icon}</span>
-                      <span className="truncate w-full text-center">{tmpl.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Recipient Phone (Optional/Editable) */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 flex items-center justify-between">
-                  <span>{isRtl ? 'رقم هاتف المستلم (لإرسال واتساب / SMS)' : 'Recipient Phone Number'}</span>
-                  <span className="text-[10px] text-[#D9B978]">{isRtl ? 'مع رمز الدولة' : 'With Country Code'}</span>
-                </label>
-                <div className="relative">
-                  <Phone size={14} className={`absolute ${isRtl ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 text-slate-500`} />
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    value={reminderRecipientPhone}
-                    onChange={e => setReminderRecipientPhone(e.target.value)}
-                    placeholder={isRtl ? 'مثلاً: 9665xxxxxxxx أو 967xxxxxxxxx' : '+1234567890'}
-                    className={`w-full p-2.5 ${isRtl ? 'pr-9' : 'pl-9'} rounded-xl bg-[#0A0D10] border border-white/10 text-white font-bold text-xs outline-none focus:border-[#D9B978]`}
-                    dir="ltr"
-                    autoComplete="tel"
-                    enterKeyHint="next"
-                  />
-                </div>
-              </div>
-
-              {/* Editable Message Box */}
-              <div className="space-y-1">
-                <div className="flex justify-between items-center px-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    {isRtl ? 'نص التذكير (قابل للتعديل بحرية)' : 'Message Content (Editable)'}
-                  </label>
-                  <span className="text-[10px] text-slate-500 font-bold">
-                    {customReminderText.length} {isRtl ? 'حرف' : 'chars'}
-                  </span>
-                </div>
-                <textarea
-                  value={customReminderText}
-                  onChange={e => setCustomReminderText(e.target.value)}
-                  rows={4}
-                  className="w-full p-3 rounded-2xl bg-[#0A0D10] border border-white/10 text-white text-xs sm:text-sm font-medium outline-none focus:border-[#D9B978] custom-scrollbar leading-relaxed resize-none shadow-inner"
-                  enterKeyHint="done"
-                />
-              </div>
-
-              {/* Action Buttons Grid */}
-              <div className="space-y-2 pt-1">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {/* WhatsApp Direct */}
-                  <button
-                    type="button"
-                    onClick={handleSendWhatsApp}
-                    className="py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-98 transition-all shadow-lg shadow-emerald-600/20"
-                  >
-                    <MessageSquare size={16} />
-                    <span>{isRtl ? 'إرسال عبر واتساب 🟢' : 'Send via WhatsApp'}</span>
-                  </button>
-
-                  {/* Copy Message */}
-                  <button
-                    type="button"
-                    onClick={handleCopyReminder}
-                    className={`py-3 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-98 transition-all shadow-md ${
-                      copiedSuccess 
-                        ? 'bg-emerald-500 text-slate-950 font-black' 
-                        : 'bg-[#D9B978] hover:bg-[#E5C17B] text-slate-950'
-                    }`}
-                  >
-                    {copiedSuccess ? <CheckCircle size={16} /> : <Copy size={16} />}
-                    <span>{copiedSuccess ? (isRtl ? 'تم نسخ النص بنجاح! ✓' : 'Copied!') : (isRtl ? 'نسخ نص التذكير 📋' : 'Copy Message')}</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {/* SMS Message */}
-                  <button
-                    type="button"
-                    onClick={handleSendSMS}
-                    className="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 border border-white/10 active:scale-98 transition-all"
-                  >
-                    <Send size={14} />
-                    <span>{isRtl ? 'إرسال كـ رسالة نصية SMS' : 'Send via SMS'}</span>
-                  </button>
-
-                  {/* Add to Google Calendar */}
+          }
+        >
+          <div className="space-y-4" dir={isRtl ? 'rtl' : 'ltr'}>
+            {/* Summary Pill */}
+            <div className="bg-[#0A0D10] p-3.5 rounded-2xl border border-white/10 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className={`w-3 h-3 rounded-full shrink-0 ${reminderModalData.type === 'to_me' ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-white truncate">
+                    {reminderModalData.isPersonStatement
+                      ? (isRtl ? 'كشف حساب مالي مجمع' : 'Consolidated Statement')
+                      : reminderModalData.type === 'to_me'
+                      ? (isRtl ? 'دين مستحق لك (تحصيل)' : 'Debt Owed To You')
+                      : (isRtl ? 'دين مستحق عليك (التزام)' : 'Debt You Owe')}
+                  </p>
                   {reminderModalData.dueDate && (
-                    <button
-                      type="button"
-                      onClick={handleAddToCalendar}
-                      className="py-2.5 px-3 bg-[#759BC8]/15 hover:bg-[#759BC8]/25 text-[#759BC8] border border-[#759BC8]/30 rounded-xl font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all"
-                    >
-                      <Calendar size={14} />
-                      <span>{isRtl ? 'إضافة موعد في التقويم 📅' : 'Add to Calendar'}</span>
-                    </button>
+                    <p className="text-[11px] text-slate-400 font-bold mt-0.5 flex items-center gap-1">
+                      <Calendar size={11} className="text-[#D9B978]" />
+                      <span>{isRtl ? 'تاريخ الاستحقاق:' : 'Due Date:'} {reminderModalData.dueDate}</span>
+                    </p>
                   )}
                 </div>
               </div>
 
+              <div className="text-end shrink-0">
+                <span className={`text-base font-black font-numeric ${reminderModalData.type === 'to_me' ? 'text-emerald-400' : 'text-rose-400'}`} dir="ltr">
+                  {reminderModalData.amount.toLocaleString()} <span className="text-xs">{getDebtCurrencySymbol(reminderModalData.currency)}</span>
+                </span>
+              </div>
             </div>
 
-            {/* Footer */}
-            <div className="pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom,16px))] sm:pb-2 border-t border-white/5 shrink-0">
+            {/* Template Selectors */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block">
+                {isRtl ? 'اختر صيغة ونبرة التذكير المناسبة' : 'Choose Reminder Tone'}
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {[
+                  { id: 'friendly', label: isRtl ? 'ودّي ولطيف' : 'Friendly', icon: '🌟' },
+                  { id: 'commercial', label: isRtl ? 'تجاري ومهني' : 'Commercial', icon: '💼' },
+                  { id: 'formal', label: isRtl ? 'رسمي وموثق' : 'Formal', icon: '📄' },
+                  { id: 'firm', label: isRtl ? 'حازم ومباشر' : 'Firm', icon: '⚡' },
+                  { id: 'urgent', label: isRtl ? 'حاد ومشدد' : 'Urgent', icon: '🚨' },
+                  { id: 'pre_due', label: isRtl ? 'تذكير مبكر' : 'Pre-Due', icon: '⏳' },
+                  { id: 'statement', label: isRtl ? 'كشف ومطابقة' : 'Statement', icon: '📊' },
+                ].map(tmpl => (
+                  <button
+                    key={tmpl.id}
+                    type="button"
+                    onClick={() => handleTemplateChange(tmpl.id as any)}
+                    className={`min-h-[48px] p-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center justify-center gap-1 ${
+                      reminderTemplateType === tmpl.id
+                        ? 'bg-[#D9B978] text-slate-950 font-black shadow-md ring-2 ring-[#D9B978]/40'
+                        : 'bg-[#0A0D10] text-slate-400 hover:text-white border border-white/10'
+                    }`}
+                  >
+                    <span className="text-sm">{tmpl.icon}</span>
+                    <span className="truncate w-full text-center">{tmpl.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Recipient Phone (Optional/Editable) */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#B8C1CC] px-0.5 flex items-center justify-between">
+                <span>{isRtl ? 'رقم هاتف المستلم (لإرسال واتساب / SMS)' : 'Recipient Phone Number'}</span>
+                <span className="text-[11px] text-[#D9B978]">{isRtl ? 'مع رمز الدولة' : 'With Country Code'}</span>
+              </label>
+              <div className="flex items-center gap-2 bg-[#0D1117] border border-white/10 focus-within:border-[#D9B978]/70 focus-within:ring-2 focus-within:ring-[#D9B978]/15 rounded-2xl px-3.5 min-h-[48px] transition-all">
+                <Phone size={15} className="text-slate-400 shrink-0" />
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={reminderRecipientPhone}
+                  onChange={e => setReminderRecipientPhone(normalizeDigits(e.target.value))}
+                  placeholder={isRtl ? '9665xxxxxxxx / 967xxxxxxxxx' : '+1234567890'}
+                  className="flex-1 min-w-0 bg-transparent border-0 outline-none text-white font-bold font-numeric text-sm text-left"
+                  dir="ltr"
+                  autoComplete="tel"
+                  enterKeyHint="next"
+                />
+              </div>
+            </div>
+
+            {/* Editable Message Box */}
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center px-0.5">
+                <label className="text-xs font-bold text-[#B8C1CC]">
+                  {isRtl ? 'نص التذكير (قابل للتعديل بحرية)' : 'Message Content (Editable)'}
+                </label>
+                <span className="text-[11px] text-slate-400 font-bold font-numeric">
+                  {customReminderText.length} {isRtl ? 'حرف' : 'chars'}
+                </span>
+              </div>
+              <textarea
+                value={customReminderText}
+                onChange={e => setCustomReminderText(e.target.value)}
+                rows={4}
+                className="w-full p-3.5 rounded-2xl bg-[#0D1117] border border-white/10 text-white text-sm font-medium outline-none focus:border-[#D9B978]/70 focus:ring-2 focus:ring-[#D9B978]/15 custom-scrollbar leading-relaxed resize-none"
+                enterKeyHint="done"
+              />
+            </div>
+
+            {/* Secondary Actions */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
-                onClick={() => setReminderModalData(null)}
-                className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white font-bold text-xs rounded-xl transition-all"
+                type="button"
+                onClick={handleSendSMS}
+                className="min-h-[44px] py-2.5 px-3 bg-[#1A212B] hover:bg-[#232C39] text-slate-200 rounded-xl font-bold text-xs flex items-center justify-center gap-2 border border-white/10 active:scale-[0.98] transition-all"
               >
-                {isRtl ? 'إغلاق النافذة' : 'Close Window'}
+                <Send size={14} />
+                <span>{isRtl ? 'إرسال كـ رسالة نصية SMS' : 'Send via SMS'}</span>
               </button>
-            </div>
 
+              {reminderModalData.dueDate && (
+                <button
+                  type="button"
+                  onClick={handleAddToCalendar}
+                  className="min-h-[44px] py-2.5 px-3 bg-[#759BC8]/15 hover:bg-[#759BC8]/25 text-[#759BC8] border border-[#759BC8]/30 rounded-xl font-bold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
+                >
+                  <Calendar size={14} />
+                  <span>{isRtl ? 'إضافة موعد في التقويم' : 'Add to Calendar'}</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>,
+        </FormModalShell>,
         document.body
       )}
 

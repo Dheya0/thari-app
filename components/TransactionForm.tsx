@@ -20,12 +20,14 @@ import {
 } from '../types';
 import { getIcon, DEFAULT_CURRENCIES, convertCurrency, tryConvertCurrency } from '../constants';
 import { getLocalizedCurrency, LanguageKey } from '../utils/translations';
-import { getCurrencySymbol, parseArabicNumber, sanitizeNumericInput, formatLocalDateOnly } from '../utils/formatters';
+import { getCurrencySymbol, parseArabicNumber, sanitizeNumericInput, sanitizeMathExpressionInput, formatNumericDisplayPreview, normalizeDigits, formatLocalDateOnly } from '../utils/formatters';
 import { safeDiv, roundToCurrency } from '../utils/mathPrecision';
 import { NativeKeyboard, NativeHaptics } from '../services/nativeServices';
 import { saveReceiptToStorage, loadReceiptDataUrl } from '../services/receiptStorage';
 import { useBackNavigation } from '../utils/backNavigation';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { FormModalShell } from './ui/FormModalShell';
+import { NumericInput } from './ui/NumericInput';
 
 export type UnifiedTransactionTab = 'expense' | 'income' | 'transfer' | 'debt' | 'adjustment' | 'history';
 export type DebtSubMode = 'to_me' | 'on_me' | 'repayment';
@@ -333,17 +335,21 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
   };
 
   const handleAmountChange = (val: string) => {
-    // Convert Arabic-Indic and Persian numerals to ASCII digits
-    let normalized = normalizeMathDigits(val || '');
-    // Replace commas with dot if no dot exists yet, or remove commas
-    if (normalized.includes('.')) {
-      normalized = normalized.replace(/,/g, '');
+    const raw = val || '';
+    // Support % and parentheses for VAT / calculator expressions alongside universal numeral parsing
+    const normalized = normalizeDigits(normalizeMathDigits(raw))
+      .replace(/[×✕✖xX]/g, '*')
+      .replace(/[÷]/g, '/');
+    if (/[+\-*/%()]/.test(normalized)) {
+      const cleaned = normalized
+        .replace(/[٬\u00A0\u2009\u202F'_]/g, '')
+        .replace(/[،，]/g, '')
+        .replace(/,/g, '')
+        .replace(/[^0-9.+\-*/%()\s]/g, '');
+      setAmount(cleaned);
     } else {
-      normalized = normalized.replace(/,/g, '.');
+      setAmount(sanitizeMathExpressionInput(raw));
     }
-    // Allow digits, standard decimal dot, and arithmetic operators (+, -, *, /, %, parentheses, space)
-    const cleaned = normalized.replace(/[^0-9\.\+\-\*\/\%\(\)\s]/g, '');
-    setAmount(cleaned);
   };
 
   useEffect(() => {
@@ -710,203 +716,231 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
     }
   };
 
+  const amountPreview = !mathEvaluation.hasOperators ? formatNumericDisplayPreview(amount) : null;
+
+  const modalTitle =
+    initialData || isEditingExisting
+      ? language === 'ar' ? 'تعديل المعاملة' : 'Edit Transaction'
+      : activeTab === 'expense'
+      ? t.recordExpense || 'تسجيل مصروف'
+      : activeTab === 'income'
+      ? t.recordIncome || 'إيداع دخل'
+      : activeTab === 'transfer'
+      ? t.transferWallet || 'تحويل مالي بين المحافظ'
+      : activeTab === 'debt'
+      ? language === 'ar' ? 'قيد وسداد الديون' : 'Debt Management'
+      : activeTab === 'adjustment'
+      ? t.balanceAdjustmentTitle || 'تسوية الرصيد'
+      : language === 'ar' ? 'سجل وتعديل المعاملات' : 'Transaction History';
+
+  const modalIcon = (
+    <div className="w-9 h-9 rounded-xl bg-[#D9B978]/15 border border-[#D9B978]/30 flex items-center justify-center text-[#D9B978]">
+      {activeTab === 'expense' ? <ArrowDownLeft size={18} className="text-[#C98387]" /> :
+       activeTab === 'income' ? <ArrowUpRight size={18} className="text-[#8EB9A7]" /> :
+       activeTab === 'transfer' ? <ArrowLeftRight size={18} className="text-[#D9B978]" /> :
+       activeTab === 'debt' ? <Coins size={18} className="text-[#D9B978]" /> :
+       activeTab === 'adjustment' ? <Scale size={18} className="text-[#D9B978]" /> :
+       <Edit3 size={18} className="text-[#D9B978]" />}
+    </div>
+  );
+
+  const headerSwitcher = (
+    <div className="space-y-2">
+      {/* UNIFIED SEGMENTED TYPE SWITCHER */}
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 p-1 bg-[#0A0D10] rounded-2xl border border-white/[0.08]">
+        <button
+          type="button"
+          onClick={() => handleTabChange('expense')}
+          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+            activeTab === 'expense'
+              ? 'bg-[#C98387] text-[#0A0D10] shadow-sm'
+              : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
+          }`}
+        >
+          <ArrowDownLeft size={13} />
+          <span className="truncate">{t.expenses || 'مصروف'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleTabChange('income')}
+          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+            activeTab === 'income'
+              ? 'bg-[#8EB9A7] text-[#0A0D10] shadow-sm'
+              : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
+          }`}
+        >
+          <ArrowUpRight size={13} />
+          <span className="truncate">{t.income || 'دخل'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleTabChange('transfer')}
+          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+            activeTab === 'transfer'
+              ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
+              : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
+          }`}
+        >
+          <ArrowLeftRight size={13} />
+          <span className="truncate">{t.transfer || 'تحويل'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleTabChange('debt')}
+          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+            activeTab === 'debt'
+              ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
+              : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
+          }`}
+        >
+          <Coins size={13} />
+          <span className="truncate">{t.debts || 'ديون'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleTabChange('adjustment')}
+          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+            activeTab === 'adjustment'
+              ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
+              : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
+          }`}
+        >
+          <Scale size={13} />
+          <span className="truncate">{t.adjustment || 'تسوية'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleTabChange('history')}
+          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+            activeTab === 'history'
+              ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
+              : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
+          }`}
+          title={language === 'ar' ? 'سجل العمليات والتعديل' : 'History / Edit'}
+        >
+          <Edit3 size={13} />
+          <span className="truncate">{language === 'ar' ? 'السجل' : 'Log'}</span>
+        </button>
+      </div>
+
+      {/* DEBT SUB-MODE SWITCHER (WHEN DEBT TAB IS ACTIVE) */}
+      {activeTab === 'debt' && (
+        <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#0A0D10] rounded-xl border border-white/[0.08]">
+          <button
+            type="button"
+            onClick={() => setDebtSubMode('to_me')}
+            className={`min-h-[36px] py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
+              debtSubMode === 'to_me'
+                ? 'bg-[#8EB9A7]/20 text-[#8EB9A7] border border-[#8EB9A7]/40'
+                : 'text-[#F4F1EA]/65 hover:text-[#F4F1EA]'
+            }`}
+          >
+            <UserPlus size={12} />
+            <span className="truncate">{language === 'ar' ? 'دين لي' : 'To Me'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDebtSubMode('on_me')}
+            className={`min-h-[36px] py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
+              debtSubMode === 'on_me'
+                ? 'bg-[#D9B978]/20 text-[#D9B978] border border-[#D9B978]/40'
+                : 'text-[#F4F1EA]/65 hover:text-[#F4F1EA]'
+            }`}
+          >
+            <UserMinus size={12} />
+            <span className="truncate">{language === 'ar' ? 'دين عليّ' : 'On Me'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDebtSubMode('repayment')}
+            className={`min-h-[36px] py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
+              debtSubMode === 'repayment'
+                ? 'bg-[#D9B978]/20 text-[#D9B978] border border-[#D9B978]/40'
+                : 'text-[#F4F1EA]/65 hover:text-[#F4F1EA]'
+            }`}
+          >
+            <CheckCircle2 size={12} />
+            <span className="truncate">{language === 'ar' ? 'سداد دفعة' : 'Repay'}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const stickyFooter = activeTab !== 'history' ? (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        {(initialData || (isEditingExisting && selectedTxForEdit)) && onDelete && (
+          <button
+            type="button"
+            onClick={() => setShowDeleteConfirm(true)}
+            className="min-h-[48px] px-3.5 rounded-2xl font-bold text-xs text-[#C98387] bg-[#C98387]/12 hover:bg-[#C98387]/20 border border-[#C98387]/30 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 shrink-0"
+            title={t.deleteTransaction || 'حذف المعاملة'}
+          >
+            <Trash2 size={16} />
+            <span className="hidden xs:inline">{language === 'ar' ? 'حذف' : 'Delete'}</span>
+          </button>
+        )}
+
+        <button
+          type="submit"
+          form="thari-tx-form"
+          disabled={isSubmitting || (activeTab === 'debt' && debtSubMode === 'repayment' && activeDebts.length === 0)}
+          className="flex-1 min-h-[48px] py-3 px-4 rounded-2xl font-black text-sm transition-all duration-150 shadow-md active:scale-[0.99] disabled:opacity-45 flex items-center justify-center gap-2 bg-[#D9B978] hover:bg-[#E2C68B] text-[#0A0D10]"
+        >
+          <Check size={18} strokeWidth={3} />
+          <span>
+            {initialData || isEditingExisting ? (t.saveChangesInLedger || 'حفظ التعديلات في القيود') :
+             activeTab === 'expense' ? (t.recordExpenseLedger || 'تسجيل المصروف') :
+             activeTab === 'income' ? (t.recordIncomeLedger || 'إيداع الدخل') :
+             activeTab === 'transfer' ? (t.executeTransferLedger || 'تنفيذ التحويل المالي') :
+             debtSubMode === 'to_me' ? (t.recordDebtLedger || 'قيد الدين والمستحق') :
+             debtSubMode === 'on_me' ? (t.recordLiabilityLedger || 'قيد الالتزام المالي') :
+             debtSubMode === 'repayment' ? (t.recordRepaymentLedger || 'تسجيل دفعة السداد') :
+             (t.confirmBalanceAdjustmentLedger || 'تأكيد تسوية الرصيد')}
+          </span>
+        </button>
+      </div>
+    </div>
+  ) : undefined;
+
   const modalContent = (
-    <div 
-      className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 overflow-y-auto overscroll-contain no-print"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <div 
-        className="w-full max-w-lg bg-[#0A0D10] border-t sm:border border-[#D9B978]/25 rounded-t-[28px] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92dvh] sm:h-auto sm:max-h-[860px] max-h-[92dvh]"
-        style={{ overflowAnchor: 'none', WebkitOverflowScrolling: 'touch' }}
+    <>
+      <FormModalShell
+        isOpen={true}
+        onClose={onClose}
+        title={modalTitle}
+        subtitle={language === 'ar' ? 'نموذج موحد وسريع للقيود المحاسبية' : 'Unified financial ledger form'}
+        icon={modalIcon}
+        headerExtra={headerSwitcher}
+        footer={stickyFooter}
+        size="lg"
+        zIndexClass="z-[99999]"
+        bodyClassName="bg-[#0A0D10]"
+        language={language === 'en' ? 'en' : 'ar'}
       >
-        {/* MOBILE DRAG HANDLE */}
-        <div className="sm:hidden pt-2 pb-0.5 flex justify-center bg-[#11161C] shrink-0">
-          <div className="w-12 h-1.5 rounded-full bg-[#D9B978]/30"></div>
-        </div>
-
-        {/* TOP BAR / UNIFIED HEADER */}
-        <div className="p-3.5 sm:p-4 border-b border-[#D9B978]/15 bg-[#11161C] shrink-0 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-[#D9B978]/15 border border-[#D9B978]/30 flex items-center justify-center text-[#D9B978]">
-                {activeTab === 'expense' ? <ArrowDownLeft size={18} className="text-[#C98387]" /> :
-                 activeTab === 'income' ? <ArrowUpRight size={18} className="text-[#8EB9A7]" /> :
-                 activeTab === 'transfer' ? <ArrowLeftRight size={18} className="text-[#D9B978]" /> :
-                 activeTab === 'debt' ? <Coins size={18} className="text-[#D9B978]" /> :
-                 activeTab === 'adjustment' ? <Scale size={18} className="text-[#D9B978]" /> :
-                 <Edit3 size={18} className="text-[#D9B978]" />}
-              </div>
-              <div>
-                <h3 className="font-black text-[#F4F1EA] text-sm sm:text-base leading-tight">
-                  {initialData || isEditingExisting ? (language === 'ar' ? 'تعديل المعاملة' : 'Edit Transaction') :
-                   activeTab === 'expense' ? (t.recordExpense || 'تسجيل مصروف') :
-                   activeTab === 'income' ? (t.recordIncome || 'إيداع دخل') :
-                   activeTab === 'transfer' ? (t.transferWallet || 'تحويل مالي بين المحافظ') :
-                   activeTab === 'debt' ? (language === 'ar' ? 'قيد وسداد الديون' : 'Debt Management') :
-                   activeTab === 'adjustment' ? (t.balanceAdjustmentTitle || 'تسوية الرصيد') :
-                   (language === 'ar' ? 'سجل وتعديل المعاملات' : 'Transaction History')}
-                </h3>
-                <p className="text-[10px] text-[#F4F1EA]/50 font-medium">
-                  {language === 'ar' ? 'نموذج موحد وسريع للقيود المحاسبية' : 'Unified financial ledger form'}
-                </p>
-              </div>
-            </div>
-
-            <button 
-              type="button"
-              onClick={onClose}
-              aria-label={language === 'ar' ? 'إغلاق النموذج' : 'Close form'}
-              className="w-11 h-11 rounded-xl bg-[#0A0D10] hover:bg-[#C98387]/20 text-[#F4F1EA]/70 hover:text-[#C98387] flex items-center justify-center transition-all duration-150 active:scale-95 border border-[#D9B978]/20"
-            >
-              <X size={17} />
-            </button>
-          </div>
-
-          {/* UNIFIED SEGMENTED TYPE SWITCHER */}
-          <div className="grid grid-cols-3 xs:grid-cols-6 gap-1 p-1 bg-[#0A0D10] rounded-2xl border border-[#D9B978]/20">
-            <button
-              type="button"
-              onClick={() => handleTabChange('expense')}
-              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
-                activeTab === 'expense'
-                  ? 'bg-[#C98387] text-[#0A0D10] shadow-sm'
-                  : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
-              }`}
-            >
-              <ArrowDownLeft size={13} />
-              <span>{t.expenses || 'مصروف'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabChange('income')}
-              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
-                activeTab === 'income'
-                  ? 'bg-[#8EB9A7] text-[#0A0D10] shadow-sm'
-                  : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
-              }`}
-            >
-              <ArrowUpRight size={13} />
-              <span>{t.income || 'دخل'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabChange('transfer')}
-              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
-                activeTab === 'transfer'
-                  ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
-                  : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
-              }`}
-            >
-              <ArrowLeftRight size={13} />
-              <span>{t.transfer || 'تحويل'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabChange('debt')}
-              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
-                activeTab === 'debt'
-                  ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
-                  : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
-              }`}
-            >
-              <Coins size={13} />
-              <span>{t.debts || 'ديون'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabChange('adjustment')}
-              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
-                activeTab === 'adjustment'
-                  ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
-                  : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
-              }`}
-            >
-              <Scale size={13} />
-              <span>{t.adjustment || 'تسوية'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabChange('history')}
-              className={`min-w-0 py-2.5 px-1 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
-                activeTab === 'history'
-                  ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
-                  : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
-              }`}
-              title={language === 'ar' ? 'سجل العمليات والتعديل' : 'History / Edit'}
-            >
-              <Edit3 size={13} />
-              <span>{language === 'ar' ? 'السجل' : 'Log'}</span>
-            </button>
-          </div>
-
-          {/* DEBT SUB-MODE SWITCHER (WHEN DEBT TAB IS ACTIVE) */}
-          {activeTab === 'debt' && (
-            <div className="flex items-center gap-1.5 p-1 bg-[#0A0D10] rounded-xl border border-[#D9B978]/15">
-              <button
-                type="button"
-                onClick={() => setDebtSubMode('to_me')}
-                className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
-                  debtSubMode === 'to_me'
-                    ? 'bg-[#8EB9A7]/25 text-[#8EB9A7] border border-[#8EB9A7]/40'
-                    : 'text-[#F4F1EA]/60 hover:text-[#F4F1EA]'
-                }`}
-              >
-                <UserPlus size={12} />
-                <span>{language === 'ar' ? 'دين لي (أطلب شخصاً)' : 'Debt To Me'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDebtSubMode('on_me')}
-                className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
-                  debtSubMode === 'on_me'
-                    ? 'bg-[#D9B978]/25 text-[#D9B978] border border-[#D9B978]/40'
-                    : 'text-[#F4F1EA]/60 hover:text-[#F4F1EA]'
-                }`}
-              >
-                <UserMinus size={12} />
-                <span>{language === 'ar' ? 'دين عليّ (التزام)' : 'Debt On Me'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDebtSubMode('repayment')}
-                className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
-                  debtSubMode === 'repayment'
-                    ? 'bg-[#D9B978]/25 text-[#D9B978] border border-[#D9B978]/40'
-                    : 'text-[#F4F1EA]/60 hover:text-[#F4F1EA]'
-                }`}
-              >
-                <CheckCircle2 size={12} />
-                <span>{language === 'ar' ? 'سداد دفعة' : 'Repayment'}</span>
-              </button>
-            </div>
-          )}
-        </div>
-
         {/* ERROR BANNER */}
         {errorMessage && (
-          <div className="mx-4 mt-2.5 p-2.5 bg-[#C98387]/15 border border-[#C98387]/30 rounded-2xl flex items-center gap-2.5 text-[#C98387] text-xs font-bold shrink-0">
-            <AlertCircle size={15} className="shrink-0" />
+          <div className="mb-3.5 p-3 bg-[#C98387]/15 border border-[#C98387]/35 rounded-2xl flex items-center gap-2.5 text-[#C98387] text-xs font-bold">
+            <AlertCircle size={16} className="shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
 
         {/* TAB 1 TO 5: UNIFIED DEDICATED TRANSACTION FORM */}
         {activeTab !== 'history' && (
-          <form 
+          <form
+            id="thari-tx-form"
             ref={formRef}
-            onSubmit={handleSubmit} 
-            className="p-4 sm:p-5 space-y-3.5 flex-1 overflow-y-auto overscroll-contain custom-scrollbar bg-[#0A0D10]"
+            onSubmit={handleSubmit}
+            className="space-y-4"
           >
             {/* Travel Mode Prominent Exchange Rate Banner */}
             {isTravelMode && (() => {
@@ -919,10 +953,10 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                   <div className="flex items-center gap-2">
                     <span className="text-sm">💱</span>
                     <div>
-                      <p className="text-[10px] font-bold text-amber-300">
+                      <p className="text-[11px] font-bold text-amber-300">
                         {language === 'ar' ? 'وضع السفر وصرف العملة' : 'Travel Mode Exchange Rate'}
                       </p>
-                      <p className="text-xs font-bold text-white font-numeric">
+                      <p className="text-xs font-bold text-white font-numeric" dir="ltr">
                         1 {getCurrencySymbol(currentLocalCode)} = {conversionRate.toLocaleString()} {getCurrencySymbol(baseCurrencyCode)}
                       </p>
                     </div>
@@ -934,11 +968,11 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
               );
             })()}
 
-            {/* UNIFIED AMOUNT & CURRENCY BOX (EXCEPT FOR REPAYMENT / ADJUSTMENT SPECIAL CASES) */}
+            {/* UNIFIED AMOUNT & CURRENCY BOX */}
             {activeTab !== 'adjustment' && (
-              <div className="p-3.5 bg-[#11161C] rounded-2xl border border-[#D9B978]/20 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-bold text-[#F4F1EA]/70 uppercase tracking-wider block">
+              <div className="p-3.5 sm:p-4 bg-[#11161C] rounded-2xl border border-white/[0.08] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-[#B8C1CC] block">
                     {activeTab === 'expense' ? (t.expenseAmountAndCurrency || 'مبلغ المصروف والعملة') :
                      activeTab === 'income' ? (t.incomeAmountAndCurrency || 'مبلغ الدخل والعملة') :
                      activeTab === 'transfer' ? (t.amountToTransfer || 'المبلغ المراد تحويله') :
@@ -947,39 +981,68 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                      (t.repaymentAmount || 'مبلغ الدفعة المسددة')}
                   </label>
                   {isEditingExisting && (
-                    <span className="text-[10px] text-[#D9B978] bg-[#D9B978]/15 px-2 py-0.5 rounded-lg font-bold">
+                    <span className="text-[11px] text-[#D9B978] bg-[#D9B978]/15 px-2 py-0.5 rounded-lg font-bold">
                       {language === 'ar' ? 'تعديل قيد سابق' : 'Editing existing'}
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 bg-[#0A0D10] border border-white/10 focus-within:border-[#D9B978]/70 focus-within:ring-2 focus-within:ring-[#D9B978]/15 rounded-2xl px-3 py-1.5 transition-all">
                   <input
                     ref={primaryInputRef}
                     type="text"
                     inputMode="decimal"
+                    dir="ltr"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
                     enterKeyHint="done"
                     required
                     placeholder="0.00"
                     value={amount}
                     onKeyDown={handleKeyDownPreventEnter}
                     onChange={(e) => handleAmountChange(e.target.value)}
-                    className={`flex-1 min-w-0 bg-transparent py-2 text-2xl sm:text-3xl font-black focus:outline-none placeholder-[#F4F1EA]/25 font-numeric ${
+                    className={`flex-1 min-w-0 bg-transparent py-2 text-2xl sm:text-3xl font-black text-left focus:outline-none placeholder-[#55606E] font-numeric tabular-nums ${
                       activeTab === 'expense' ? 'text-[#C98387]' :
                       activeTab === 'income' ? 'text-[#8EB9A7]' :
                       'text-[#D9B978]'
                     }`}
                   />
+                  {amount && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setAmount('')}
+                      className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] text-[#8E9AA8] hover:text-[#F4F1EA] flex items-center justify-center shrink-0 transition-colors"
+                      aria-label={language === 'ar' ? 'مسح المبلغ' : 'Clear amount'}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                   <select
                     value={inputCurrency}
                     onChange={(e) => setInputCurrency(e.target.value)}
-                    className="bg-[#0A0D10] border border-[#D9B978]/30 rounded-xl px-2.5 py-1.5 text-xs text-[#D9B978] font-bold focus:outline-none shrink-0 max-w-[52%]"
+                    className="bg-[#151B23] border border-[#D9B978]/30 rounded-xl px-2.5 min-h-[40px] text-xs text-[#D9B978] font-bold focus:outline-none shrink-0 max-w-[44%]"
                   >
                     {DEFAULT_CURRENCIES.map(c => (
                       <option key={c.code} value={c.code} className="bg-[#0A0D10] text-[#F4F1EA]">{c.symbol} - {c.name}</option>
                     ))}
                   </select>
                 </div>
+
+                {/* Live formatted preview for large numbers (e.g. 250,000 ر.ي) */}
+                {amountPreview && (
+                  <div className="flex items-center justify-end">
+                    <span
+                      dir="ltr"
+                      className="text-xs font-bold font-numeric text-[#D9B978] bg-[#D9B978]/10 border border-[#D9B978]/20 px-2.5 py-0.5 rounded-lg"
+                    >
+                      {amountPreview} {getCurrencySymbol(inputCurrency)}
+                    </span>
+                  </div>
+                )}
 
                 {/* LIVE CALCULATION PREVIEW BADGE */}
                 {mathEvaluation.hasOperators && (
@@ -1153,7 +1216,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       }
                     }
                   }}
-                  className="w-full bg-[#11161C] border border-[#D9B978]/30 rounded-xl px-3.5 py-2.5 text-xs text-[#F4F1EA] font-bold focus:outline-none focus:border-[#D9B978]"
+                  className="thari-input text-xs sm:text-sm"
                 >
                   {wallets.map(w => {
                     const wCurrLoc = getLocalizedCurrency(w.currencyCode, undefined, undefined, language);
@@ -1194,7 +1257,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                     <select
                       value={walletId}
                       onChange={(e) => setWalletId(e.target.value)}
-                      className="w-full bg-[#0A0D10] border border-[#D9B978]/30 rounded-xl px-3 py-2 text-xs text-[#F4F1EA] font-bold focus:outline-none"
+                      className="thari-input text-xs sm:text-sm"
                     >
                       {wallets.map(w => {
                         const wCurrLoc = getLocalizedCurrency(w.currencyCode, undefined, undefined, language);
@@ -1216,7 +1279,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                     <select
                       value={destinationWalletId}
                       onChange={(e) => setDestinationWalletId(e.target.value)}
-                      className="w-full bg-[#0A0D10] border border-[#D9B978]/30 rounded-xl px-3 py-2 text-xs text-[#F4F1EA] font-bold focus:outline-none"
+                      className="thari-input text-xs sm:text-sm"
                     >
                       {wallets.map(w => {
                         const wCurrLoc = getLocalizedCurrency(w.currencyCode, undefined, undefined, language);
@@ -1232,24 +1295,15 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                 </div>
 
                 {selectedSourceWallet?.currencyCode !== selectedDestWallet?.currencyCode && selectedDestWallet && (
-                  <div className="p-2.5 bg-[#0A0D10] border border-[#D9B978]/25 rounded-xl space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-[#D9B978]">{t.receivedAmountTargetCurrency || 'المبلغ المستلم بالعملة المستهدفة:'}</span>
-                      <span className="text-[10px] text-[#F4F1EA]/60 font-bold">
-                        {getLocalizedCurrency(selectedDestWallet.currencyCode, undefined, undefined, language).symbol}
-                      </span>
-                    </div>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      enterKeyHint="done"
-                      placeholder="0.00"
-                      value={destinationAmount}
-                      onKeyDown={handleKeyDownPreventEnter}
-                      onChange={(e) => setDestinationAmount(sanitizeNumericInput(e.target.value))}
-                      className="w-full bg-[#11161C] border border-[#D9B978]/30 rounded-lg px-3 py-1.5 text-xs text-[#F4F1EA] font-bold focus:outline-none font-numeric"
-                    />
-                  </div>
+                  <NumericInput
+                    label={t.receivedAmountTargetCurrency || 'المبلغ المستلم بالعملة المستهدفة:'}
+                    value={destinationAmount}
+                    onChange={setDestinationAmount}
+                    currencySymbol={getLocalizedCurrency(selectedDestWallet.currencyCode, undefined, undefined, language).symbol}
+                    placeholder="0.00"
+                    onKeyDown={handleKeyDownPreventEnter}
+                    variant="standard"
+                  />
                 )}
               </div>
             )}
@@ -1304,16 +1358,16 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                         placeholder={language === 'ar' ? 'مثال: أحمد، شركة...' : 'e.g. Ahmad, Company...'}
                         value={personName}
                         onChange={(e) => setPersonName(e.target.value)}
-                        className="w-full bg-[#11161C] border border-[#D9B978]/30 rounded-xl px-3.5 py-2 text-xs text-[#F4F1EA] font-bold focus:outline-none"
+                        className="thari-input text-sm"
                       />
                       {knownContacts.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mt-1">
+                        <div className="flex flex-wrap gap-1.5 mt-1.5">
                           {knownContacts.slice(0, 5).map(name => (
                             <button
                               key={name}
                               type="button"
                               onClick={() => setPersonName(name)}
-                              className="px-2 py-0.5 rounded-lg bg-[#11161C] text-[10px] text-[#F4F1EA]/80 hover:text-[#F4F1EA] hover:bg-[#D9B978]/20 font-medium border border-[#D9B978]/20"
+                              className="px-2.5 py-1 min-h-[30px] rounded-lg bg-[#11161C] text-[11px] text-[#F4F1EA]/85 hover:text-[#F4F1EA] hover:bg-[#D9B978]/20 font-medium border border-white/10"
                             >
                               {name}
                             </button>
@@ -1322,8 +1376,8 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       )}
                     </div>
 
-                    <div className="p-2.5 bg-[#11161C] rounded-xl border border-[#D9B978]/20 space-y-1.5">
-                      <label className="flex items-center gap-2 cursor-pointer">
+                    <div className="p-3 bg-[#11161C] rounded-2xl border border-white/[0.08] space-y-2">
+                      <label className="flex items-center gap-2.5 cursor-pointer min-h-[36px]">
                         <input
                           type="checkbox"
                           checked={linkDebtToWallet}
@@ -1338,7 +1392,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                         <select
                           value={walletId}
                           onChange={(e) => setWalletId(e.target.value)}
-                          className="w-full bg-[#0A0D10] border border-[#D9B978]/30 rounded-xl px-3 py-1.5 text-xs text-[#F4F1EA] font-bold focus:outline-none mt-1"
+                          className="thari-input text-xs sm:text-sm mt-1"
                         >
                           {wallets.map(w => {
                             const wCurrLoc = getLocalizedCurrency(w.currencyCode, undefined, undefined, language);
@@ -1351,26 +1405,28 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-[#F4F1EA]/70">{t.dueDateOptional || 'تاريخ الاستحقاق'}</label>
+                        <label className="text-xs font-bold text-[#B8C1CC]">{t.dueDateOptional || 'تاريخ الاستحقاق'}</label>
                         <input
                           type="date"
                           value={debtDueDate}
                           onChange={(e) => setDebtDueDate(e.target.value)}
-                          className="w-full bg-[#11161C] border border-[#D9B978]/30 rounded-xl px-3 py-1.5 text-xs text-[#F4F1EA] font-bold focus:outline-none"
+                          className="thari-input text-xs sm:text-sm font-numeric"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-[#F4F1EA]/70">{t.phoneOptional || 'الهاتف (اختياري)'}</label>
+                        <label className="text-xs font-bold text-[#B8C1CC]">{t.phoneOptional || 'الهاتف (اختياري)'}</label>
                         <input
                           type="tel"
                           inputMode="tel"
+                          dir="ltr"
+                          autoComplete="tel"
                           placeholder="05XXXXXXXX"
                           value={personPhone}
                           onKeyDown={handleKeyDownPreventEnter}
-                          onChange={(e) => setPersonPhone(e.target.value)}
-                          className="w-full bg-[#11161C] border border-[#D9B978]/30 rounded-xl px-3 py-1.5 text-xs text-[#F4F1EA] font-bold focus:outline-none"
+                          onChange={(e) => setPersonPhone(normalizeDigits(e.target.value))}
+                          className="thari-input text-xs sm:text-sm font-numeric text-left"
                         />
                       </div>
                     </div>
@@ -1419,7 +1475,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                     ) : (
                       <div className="space-y-2">
                         <div className="space-y-1">
-                          <label className="text-[11px] font-bold text-[#F4F1EA]/70">{t.selectDebtToRepay || 'اختر الذمة المالية المراد سدادها:'}</label>
+                          <label className="text-xs font-bold text-[#B8C1CC]">{t.selectDebtToRepay || 'اختر الذمة المالية المراد سدادها:'}</label>
                           <select
                             value={selectedDebtIdForRepayment}
                             onChange={(e) => {
@@ -1430,7 +1486,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                                 setAmount(rem.toString());
                               }
                             }}
-                            className="w-full bg-[#11161C] border border-[#D9B978]/30 rounded-xl px-3.5 py-2 text-xs text-[#F4F1EA] font-bold focus:outline-none"
+                            className="thari-input text-xs sm:text-sm"
                           >
                             {activeDebts.map(d => {
                               const rem = Math.max(0, (d.originalAmount || d.amount) - (d.paidAmount || 0));
@@ -1445,11 +1501,11 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                         </div>
 
                         {currentSelectedDebt && (
-                          <div className="p-2.5 bg-[#11161C] border border-[#D9B978]/25 rounded-xl flex items-center justify-between text-xs">
+                          <div className="p-3 bg-[#11161C] border border-white/[0.08] rounded-xl flex items-center justify-between text-xs">
                             <span className="font-black text-[#F4F1EA]">{currentSelectedDebt.personName}</span>
                             <div className="flex items-center gap-2">
-                              <span className="text-[10px] text-[#F4F1EA]/60">{t.remainingBalance || 'المتبقي'}:</span>
-                              <span className="font-black text-[#D9B978] font-numeric">
+                              <span className="text-[11px] text-[#8C98A6]">{t.remainingBalance || 'المتبقي'}:</span>
+                              <span className="font-black text-[#D9B978] font-numeric" dir="ltr">
                                 {Math.max(0, (currentSelectedDebt.originalAmount || currentSelectedDebt.amount) - (currentSelectedDebt.paidAmount || 0)).toLocaleString()} {getLocalizedCurrency(currentSelectedDebt.currency || 'SAR', undefined, undefined, language).symbol}
                               </span>
                             </div>
@@ -1457,13 +1513,13 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                         )}
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-[#F4F1EA]/70">
+                          <label className="text-xs font-bold text-[#B8C1CC]">
                             {currentSelectedDebt?.type === 'to_me' ? (t.depositToWallet || 'الإيداع في محفظة:') : (t.payFromWallet || 'الدفع من محفظة:')}
                           </label>
                           <select
                             value={walletId}
                             onChange={(e) => setWalletId(e.target.value)}
-                            className="w-full bg-[#11161C] border border-[#D9B978]/30 rounded-xl px-3 py-2 text-xs text-[#F4F1EA] font-bold focus:outline-none"
+                            className="thari-input text-xs sm:text-sm"
                           >
                             {wallets.map(w => {
                               const wCurrLoc = getLocalizedCurrency(w.currencyCode, undefined, undefined, language);
@@ -1483,36 +1539,32 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
 
             {/* BALANCE ADJUSTMENT VIEW */}
             {activeTab === 'adjustment' && adjustmentCalc && (
-              <div className="p-3.5 bg-[#11161C] rounded-2xl border border-[#D9B978]/20 space-y-2.5">
-                <div className="flex justify-between items-center text-xs pb-1.5 border-b border-[#D9B978]/10">
-                  <span className="text-[#F4F1EA]/70 font-bold">{t.ledgerBalanceApp || 'الرصيد الدفتري المسجل في التطبيق:'}</span>
-                  <span className="text-[#F4F1EA] font-black text-sm font-numeric">{adjustmentCalc.current.toLocaleString()} {getLocalizedCurrency(selectedSourceWallet?.currencyCode || 'SAR', undefined, undefined, language).symbol}</span>
+              <div className="p-3.5 sm:p-4 bg-[#11161C] rounded-2xl border border-white/[0.08] space-y-3">
+                <div className="flex justify-between items-center text-xs pb-2 border-b border-white/[0.08]">
+                  <span className="text-[#8C98A6] font-bold">{t.ledgerBalanceApp || 'الرصيد الدفتري المسجل في التطبيق:'}</span>
+                  <span className="text-[#F4F1EA] font-black text-sm font-numeric" dir="ltr">{adjustmentCalc.current.toLocaleString()} {getLocalizedCurrency(selectedSourceWallet?.currencyCode || 'SAR', undefined, undefined, language).symbol}</span>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-[#D9B978] block">{t.enterActualBalanceNow || 'أدخل الرصيد الفعلي الموجود لديك الآن:'}</label>
-                  <input
-                    ref={primaryInputRef}
-                    type="text"
-                    inputMode="decimal"
-                    enterKeyHint="done"
-                    required
-                    placeholder="0.00"
-                    value={actualRealBalance}
-                    onKeyDown={handleKeyDownPreventEnter}
-                    onChange={(e) => setActualRealBalance(sanitizeNumericInput(e.target.value))}
-                    className="w-full bg-[#0A0D10] border border-[#D9B978]/40 rounded-xl px-3 py-2 text-lg font-black text-[#F4F1EA] focus:outline-none font-numeric"
-                  />
-                </div>
+                <NumericInput
+                  ref={primaryInputRef}
+                  label={t.enterActualBalanceNow || 'أدخل الرصيد الفعلي الموجود لديك الآن:'}
+                  value={actualRealBalance}
+                  onChange={setActualRealBalance}
+                  currencySymbol={getLocalizedCurrency(selectedSourceWallet?.currencyCode || 'SAR', undefined, undefined, language).symbol}
+                  placeholder="0.00"
+                  required
+                  variant="hero"
+                  onKeyDown={handleKeyDownPreventEnter}
+                />
 
                 {adjustmentCalc.actual !== null && Math.abs(adjustmentCalc.diff) > 0.001 && (
-                  <div className={`p-2 rounded-xl border text-xs font-bold flex items-center justify-between ${
+                  <div className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-between ${
                     adjustmentCalc.isIncrease 
                       ? 'bg-[#8EB9A7]/15 border-[#8EB9A7]/30 text-[#8EB9A7]' 
                       : 'bg-[#C98387]/15 border-[#C98387]/30 text-[#C98387]'
                   }`}>
                     <span>{t.discrepancyDiff || 'فارق التسوية والتصحيح:'}</span>
-                    <span className="font-black font-numeric">
+                    <span className="font-black font-numeric" dir="ltr">
                       {adjustmentCalc.isIncrease ? '+' : '-'}{adjustmentCalc.absDiff?.toLocaleString()} {getLocalizedCurrency(selectedSourceWallet?.currencyCode || 'SAR', undefined, undefined, language).symbol} ({adjustmentCalc.isIncrease ? (t.increaseWord || 'زيادة') : (t.decreaseWord || 'عجز/نقص')})
                     </span>
                   </div>
@@ -1521,26 +1573,27 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             )}
 
             {/* UNIFIED DESCRIPTION / NOTE / "ماذا حدث؟" */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-[#F4F1EA]/80 flex items-center gap-1">
-                <StickyNote size={12} className="text-[#D9B978]" />
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#B8C1CC] flex items-center gap-1.5">
+                <StickyNote size={13} className="text-[#D9B978]" />
                 <span>{language === 'ar' ? 'ماذا حدث؟ (البيان / ملاحظة المعاملة)' : (t.noteOrEventDesc || 'Notes / Details')}</span>
               </label>
               <input
                 type="text"
+                enterKeyHint="done"
                 placeholder={language === 'ar' ? 'اكتب بيان أو تفاصيل المعاملة...' : (t.notePlaceholderDetail || 'Detailed note...')}
                 value={note}
                 onKeyDown={handleKeyDownPreventEnter}
                 onChange={(e) => setNote(e.target.value)}
-                className="w-full bg-[#11161C] border border-[#D9B978]/30 rounded-xl px-3 py-2 text-xs text-[#F4F1EA] font-medium focus:outline-none focus:border-[#D9B978]"
+                className="thari-input text-sm"
               />
             </div>
 
             {/* UNIFIED DATE & TIME */}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-0.5">
-                <label className="text-[10px] font-bold text-[#F4F1EA]/70 flex items-center gap-1">
-                  <Calendar size={11} className="text-[#D9B978]" />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#B8C1CC] flex items-center gap-1.5">
+                  <Calendar size={12} className="text-[#D9B978]" />
                   <span>{t.dateWord || 'التاريخ'}</span>
                 </label>
                 <input
@@ -1548,13 +1601,13 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                   required
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full bg-[#11161C] border border-[#D9B978]/30 rounded-xl px-2.5 py-1.5 text-xs text-[#F4F1EA] font-bold focus:outline-none"
+                  className="thari-input text-xs sm:text-sm font-numeric"
                 />
               </div>
 
-              <div className="space-y-0.5">
-                <label className="text-[10px] font-bold text-[#F4F1EA]/70 flex items-center gap-1">
-                  <Clock size={11} className="text-[#D9B978]" />
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#B8C1CC] flex items-center gap-1.5">
+                  <Clock size={12} className="text-[#D9B978]" />
                   <span>{t.timeWord || 'الوقت'}</span>
                 </label>
                 <input
@@ -1562,7 +1615,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                   required
                   value={time}
                   onChange={(e) => setTime(e.target.value)}
-                  className="w-full bg-[#11161C] border border-[#D9B978]/30 rounded-xl px-2.5 py-1.5 text-xs text-[#F4F1EA] font-bold focus:outline-none"
+                  className="thari-input text-xs sm:text-sm font-numeric"
                 />
               </div>
             </div>
@@ -1619,66 +1672,14 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
               </div>
             )}
 
-            {/* SUBMIT BUTTON */}
-            <div className="pt-2 pb-6 space-y-2 shrink-0">
-              <button
-                type="submit"
-                disabled={isSubmitting || (activeTab === 'debt' && debtSubMode === 'repayment' && activeDebts.length === 0)}
-                className="w-full min-h-[46px] py-3 px-4 rounded-2xl font-black text-xs sm:text-sm transition-all duration-150 shadow-md active:scale-[0.99] flex items-center justify-center gap-2 bg-[#D9B978] hover:bg-[#D9B978]/90 text-[#0A0D10]"
-              >
-                <Check size={17} strokeWidth={3} />
-                <span>
-                  {initialData || isEditingExisting ? (t.saveChangesInLedger || 'حفظ التعديلات في القيود') :
-                   activeTab === 'expense' ? (t.recordExpenseLedger || 'تسجيل المصروف في القيود') :
-                   activeTab === 'income' ? (t.recordIncomeLedger || 'إيداع الدخل في القيود') :
-                   activeTab === 'transfer' ? (t.executeTransferLedger || 'تنفيذ التحويل المالي') :
-                   debtSubMode === 'to_me' ? (t.recordDebtLedger || 'قيد الدين والمستحق') :
-                   debtSubMode === 'on_me' ? (t.recordLiabilityLedger || 'قيد الالتزام المالي') :
-                   debtSubMode === 'repayment' ? (t.recordRepaymentLedger || 'تسجيل دفعة السداد') :
-                   (t.confirmBalanceAdjustmentLedger || 'تأكيد تصحيح وتسوية الرصيد')
-                  }
-                </span>
-              </button>
-
-              {(initialData || (isEditingExisting && selectedTxForEdit)) && onDelete && (
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteConfirm(true)}
-                    className="w-full py-2.5 px-4 rounded-2xl font-bold text-xs text-[#C98387] bg-[#C98387]/10 hover:bg-[#C98387]/20 border border-[#C98387]/30 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5"
-                  >
-                    <Trash2 size={14} />
-                    <span>{t.deleteTransaction || 'حذف المعاملة'}</span>
-                  </button>
-
-                  <ConfirmDeleteModal
-                    isOpen={showDeleteConfirm}
-                    transaction={(initialData || transactions?.find(t => t.id === selectedTxForEdit) || {
-                      id: selectedTxForEdit || '',
-                      amount: parseArabicNumber(amount) || 0,
-                      currency: inputCurrency || 'SAR',
-                      type: (activeTab === 'income' ? 'income' : activeTab === 'transfer' ? 'transfer' : 'expense') as any,
-                      date,
-                      note,
-                      walletId: walletId,
-                      categoryId: categoryId,
-                    }) as Transaction}
-                    onClose={() => setShowDeleteConfirm(false)}
-                    onConfirm={handleDeleteCurrent}
-                    walletName={wallets.find(w => w.id === walletId)?.name}
-                    destWalletName={wallets.find(w => w.id === destinationWalletId)?.name}
-                    categoryName={categories.find(c => c.id === categoryId)?.name}
-                    language={language as any}
-                  />
-                </div>
-              )}
-            </div>
+            {/* Bottom spacing for clean scroll above sticky footer */}
+            <div className="h-2" />
           </form>
         )}
 
         {/* TAB 6: UNIFIED HISTORY & EDIT LIST */}
         {activeTab === 'history' && (
-          <div className="p-4 sm:p-5 space-y-3 bg-[#0A0D10] flex-1 overflow-y-auto custom-scrollbar">
+          <div className="space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <span className="text-xs font-bold text-[#D9B978]">
                 {language === 'ar' ? 'اختر معاملة للتعديل أو الحذف من السجل' : 'Select a transaction to edit or remove'}
@@ -1690,13 +1691,13 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
 
             {/* Search Input */}
             <div className="relative">
-              <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-[#F4F1EA]/40" />
+              <Search size={15} className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[#8C98A6]" />
               <input
                 type="text"
                 placeholder={language === 'ar' ? 'بحث بالبيان، التصنيف، أو المبلغ...' : 'Search transactions...'}
                 value={txSearchQuery}
                 onChange={(e) => setTxSearchQuery(e.target.value)}
-                className="w-full bg-[#11161C] border border-[#D9B978]/20 rounded-xl ps-9 pe-3 py-2 text-xs text-[#F4F1EA] placeholder-[#F4F1EA]/30 focus:outline-none focus:border-[#D9B978]"
+                className="thari-input ps-10 pe-3 text-sm"
               />
             </div>
 
@@ -1711,7 +1712,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                 <button
                   type="button"
                   onClick={() => handleTabChange('expense')}
-                  className="px-4 py-2 rounded-xl bg-[#D9B978] text-[#0A0D10] font-black text-xs"
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#D9B978] text-[#0A0D10] font-black text-xs"
                 >
                   {language === 'ar' ? 'تسجيل معاملة جديدة' : 'Add New'}
                 </button>
@@ -1755,7 +1756,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <div className="text-end shrink-0">
                         <span className={`text-xs font-mono font-black ${
                           tr.type === 'income' ? 'text-[#8EB9A7]' : 'text-[#F4F1EA]'
-                        }`}>
+                        }`} dir="ltr">
                           {tr.type === 'income' ? '+' : tr.type === 'expense' ? '-' : ''}{tr.amount.toLocaleString()} {trCurrLoc.symbol}
                         </span>
                         <div className="flex items-center justify-end gap-1 text-[10px] text-[#D9B978] mt-0.5 opacity-80 group-hover:opacity-100 transition-opacity">
@@ -1770,28 +1771,50 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             )}
           </div>
         )}
+      </FormModalShell>
 
-        {showReceiptPreview && receipt && (
-          <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/90">
-            <div className="relative max-w-lg w-full bg-[#0A0D10] rounded-2xl p-4 border border-[#D9B978]/30">
-              <button
-                type="button"
-                onClick={() => setShowReceiptPreview(false)}
-                className="absolute top-3 left-3 p-2 rounded-xl bg-[#11161C] text-[#F4F1EA] hover:bg-[#D9B978]/20 border border-[#D9B978]/30"
-              >
-                <X size={18} />
-              </button>
-              <img 
-                src={previewUrl} 
-                alt="Receipt" 
-                className="w-full max-h-[70dvh] object-contain rounded-xl mt-6"
-                referrerPolicy="no-referrer"
-              />
-            </div>
+      {(initialData || (isEditingExisting && selectedTxForEdit)) && onDelete && (
+        <ConfirmDeleteModal
+          isOpen={showDeleteConfirm}
+          transaction={(initialData || transactions?.find(t => t.id === selectedTxForEdit) || {
+            id: selectedTxForEdit || '',
+            amount: parseArabicNumber(amount) || 0,
+            currency: inputCurrency || 'SAR',
+            type: (activeTab === 'income' ? 'income' : activeTab === 'transfer' ? 'transfer' : 'expense') as any,
+            date,
+            note,
+            walletId: walletId,
+            categoryId: categoryId,
+          }) as Transaction}
+          onClose={() => setShowDeleteConfirm(false)}
+          onConfirm={handleDeleteCurrent}
+          walletName={wallets.find(w => w.id === walletId)?.name}
+          destWalletName={wallets.find(w => w.id === destinationWalletId)?.name}
+          categoryName={categories.find(c => c.id === categoryId)?.name}
+          language={language as any}
+        />
+      )}
+
+      {showReceiptPreview && receipt && (
+        <div className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-black/90">
+          <div className="relative max-w-lg w-full bg-[#0A0D10] rounded-2xl p-4 border border-[#D9B978]/30">
+            <button
+              type="button"
+              onClick={() => setShowReceiptPreview(false)}
+              className="absolute top-3 left-3 p-2 rounded-xl bg-[#11161C] text-[#F4F1EA] hover:bg-[#D9B978]/20 border border-[#D9B978]/30"
+            >
+              <X size={18} />
+            </button>
+            <img 
+              src={previewUrl} 
+              alt="Receipt" 
+              className="w-full max-h-[70dvh] object-contain rounded-xl mt-6"
+              referrerPolicy="no-referrer"
+            />
           </div>
-        )}
-      </div>
-    </div>
+        </div>
+      )}
+    </>
   );
 
   return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;

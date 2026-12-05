@@ -79,81 +79,148 @@ export function formatLocalDateOnly(input?: Date | string | number | null): stri
 }
 
 /**
- * Normalizes Arabic-Indic (٠-٩) and Persian (۰-۹) digits to standard ASCII digits (0-9),
- * and normalizes Arabic decimal separator (٫) to dot (.).
+ * Normalizes Eastern Arabic (٠-٩), Persian/Urdu (۰-۹), and Fullwidth (０-９) digits
+ * to standard ASCII digits (0-9), and normalizes Arabic/Fullwidth decimal separators
+ * and unicode minus signs.
  */
 export function normalizeDigits(input: string | null | undefined): string {
   if (input === null || input === undefined) return '';
   let str = String(input);
+  // Eastern Arabic-Indic ٠-٩ (U+0660–U+0669)
   str = str.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632));
+  // Extended Arabic-Indic / Persian / Urdu ۰-۹ (U+06F0–U+06F9)
   str = str.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776));
-  str = str.replace(/٫/g, '.');
+  // Fullwidth digits ０-９ (U+FF10–U+FF19)
+  str = str.replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 65296));
+  // Arabic decimal separator (٫) and Fullwidth full stop (．)
+  str = str.replace(/[٫．]/g, '.');
+  // Unicode minus / en-dash / em-dash
+  str = str.replace(/[−–—]/g, '-');
   return str;
 }
 
 /**
- * Sanitizes numeric user input across Arabic/English keyboards.
- * Accepts Arabic digits, Persian digits, Arabic decimal separators, and comma.
- * By default disallows negative numbers (allowNegative = false) to ensure strict financial integrity.
+ * Sanitizes numeric user input across Arabic, Persian, Fullwidth, and English keyboards.
+ * Handles pasted thousands-grouped values ("1,500", "1,500,000", "١٬٢٥٠٫٥٠"),
+ * decimal commas ("12,5"), and leading decimals (".5" -> "0.5").
+ * By default disallows negative numbers (allowNegative = false) and allows decimals (allowDecimals = true).
  */
-export function sanitizeNumericInput(raw: string, allowNegative = false): string {
+export function sanitizeNumericInput(
+  raw: string,
+  allowNegative = false,
+  allowDecimals = true
+): string {
   if (raw === null || raw === undefined) return '';
 
   let str = normalizeDigits(String(raw)).trim();
   if (!str) return '';
 
-  // Remove Arabic thousands separator
-  str = str.replace(/٬/g, '');
-  str = str.replace(/٫/g, '.');
+  // Remove Arabic thousands separator (٬), whitespace, thin spaces, apostrophes, underscores
+  str = str.replace(/[٬\s\u00A0\u2009\u202F'_]/g, '');
+  // Normalize Arabic comma (،) and fullwidth comma (，) to standard comma
+  str = str.replace(/[،，]/g, ',');
 
-  // If string contains a decimal point, commas are thousands separators and should be removed.
-  // Otherwise, comma acts as decimal point.
+  // Smart comma disambiguation:
+  // 1) If a dot already exists ("1,250.75"), all commas are thousands separators.
+  // 2) If multiple commas exist ("1,500,000"), all commas are thousands separators.
+  // 3) If a single comma matches strict thousands grouping (e.g. "1,000", "25,000"), treat as thousands separator.
+  // 4) Otherwise a single comma acts as decimal separator (e.g. "12,5" -> "12.5", "12," -> "12.").
   if (str.includes('.')) {
     str = str.replace(/,/g, '');
   } else {
-    str = str.replace(/,/g, '.');
+    const commaCount = (str.match(/,/g) || []).length;
+    if (commaCount > 1) {
+      str = str.replace(/,/g, '');
+    } else if (commaCount === 1) {
+      if (/^-?\d{1,3},\d{3}$/.test(str)) {
+        str = str.replace(',', '');
+      } else {
+        str = str.replace(',', '.');
+      }
+    }
   }
 
-  // Allow only digits, one leading minus (only if allowNegative is true), and single dot.
-  let cleaned = str.replace(/[^0-9.\-]/g, '');
+  // Allow only digits, optional leading minus, and optional single dot
+  let cleaned = str.replace(allowDecimals ? /[^0-9.\-]/g : /[^0-9\-]/g, '');
 
   if (allowNegative) {
-    const minusIndex = cleaned.indexOf('-');
-    if (minusIndex > 0) {
-      cleaned = cleaned.replace(/-/g, '');
-      cleaned = '-' + cleaned;
-    }
-    if (cleaned.indexOf('-') > 0) cleaned = cleaned.replace(/-/g, '');
+    const hasMinus = cleaned.includes('-');
+    cleaned = cleaned.replace(/-/g, '');
+    if (hasMinus) cleaned = '-' + cleaned;
   } else {
     cleaned = cleaned.replace(/-/g, '');
   }
 
-  const firstDot = cleaned.indexOf('.');
-  if (firstDot !== -1) {
-    const before = cleaned.slice(0, firstDot).replace(/\./g, '');
-    const after = cleaned.slice(firstDot + 1).replace(/\./g, '');
-    cleaned = `${before}.${after}`;
+  if (allowDecimals) {
+    const firstDot = cleaned.indexOf('.');
+    if (firstDot !== -1) {
+      const before = cleaned.slice(0, firstDot).replace(/\./g, '');
+      const after = cleaned.slice(firstDot + 1).replace(/\./g, '');
+      cleaned = `${before}.${after}`;
+    }
+    // Preserve leading decimal typing (".5" -> "0.5", "." -> "0.")
+    if (cleaned.startsWith('.')) {
+      cleaned = '0' + cleaned;
+    } else if (cleaned.startsWith('-.')) {
+      cleaned = '-0' + cleaned.slice(1);
+    }
   }
-
-  if (cleaned === '.') return '';
-  if (cleaned === '-.') return '-';
 
   return cleaned;
 }
 
 /**
- * Parses numbers containing Eastern Arabic numerals (٠-٩) or Persian numerals (۰-۹)
- * as well as Arabic decimal separators (٫) and converts them to standard numbers.
+ * Sanitizes math-capable amount inputs (e.g., "١٥٠+٢٥", "1,500*2", "100÷4")
+ * across Arabic, Persian, Fullwidth, and English keyboards.
+ */
+export function sanitizeMathExpressionInput(raw: string): string {
+  if (raw === null || raw === undefined) return '';
+  let str = normalizeDigits(String(raw));
+  // Normalize multiplication & division symbols
+  str = str.replace(/[×✕✖xX]/g, '*');
+  str = str.replace(/[÷]/g, '/');
+  // Remove Arabic thousands separator and spaces
+  str = str.replace(/[٬\s\u00A0\u2009\u202F'_]/g, '');
+  str = str.replace(/[،，]/g, ',');
+
+  // If pure number with commas (no operators other than leading minus), apply smart numeric sanitization
+  if (!/[+*/]/.test(str) && !/.+-/.test(str)) {
+    return sanitizeNumericInput(str, false, true);
+  }
+
+  // For math expressions, sanitize each numeric segment around operators
+  return str
+    .replace(/,/g, '')
+    .replace(/[^0-9.+\-*/]/g, '');
+}
+
+/**
+ * Formats a raw numeric input string with thousands separators for non-intrusive
+ * live readability preview (returns null for numbers < 1000 or non-numeric expressions).
+ */
+export function formatNumericDisplayPreview(raw: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!/^-?\d+(\.\d*)?$/.test(trimmed)) return null;
+  const negative = trimmed.startsWith('-');
+  const unsigned = negative ? trimmed.slice(1) : trimmed;
+  const [intPart, decPart] = unsigned.split('.');
+  if (!intPart || intPart.length < 4) return null;
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const sign = negative ? '-' : '';
+  return decPart !== undefined ? `${sign}${grouped}.${decPart}` : `${sign}${grouped}`;
+}
+
+/**
+ * Parses numbers containing Eastern Arabic numerals (٠-٩), Persian numerals (۰-۹),
+ * Fullwidth numerals (０-９), and Arabic decimal/thousands separators to standard numbers.
  */
 export function parseArabicNumber(input: string | number | null | undefined): number {
   if (input === null || input === undefined || input === '') return 0;
   if (typeof input === 'number') return isNaN(input) ? 0 : input;
 
-  let str = normalizeDigits(String(input)).trim();
-  if (!str) return 0;
-
-  str = sanitizeNumericInput(str, true);
-  str = str.replace(/,/g, '.');
+  const str = sanitizeNumericInput(String(input), true, true);
+  if (!str || str === '-' || str === '.' || str === '-.') return 0;
   const num = parseFloat(str);
   return isNaN(num) ? 0 : num;
 }

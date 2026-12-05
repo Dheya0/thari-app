@@ -178,12 +178,12 @@ export const CurrencyOnboardingModal: React.FC<CurrencyOnboardingModalProps> = (
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[100000] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-md overflow-hidden">
+      <div className="thari-modal-backdrop fixed inset-0 z-[100000] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-md overflow-hidden">
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 30 }}
-          className="bg-[#11161C] border border-white/10 rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden"
+          className="thari-modal-sheet bg-[#11161C] border border-white/10 rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Top Header */}
           <div className="px-5 py-4 bg-[#0A0D10] border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
@@ -252,22 +252,22 @@ export const CurrencyOnboardingModal: React.FC<CurrencyOnboardingModalProps> = (
           {/* Search Bar & Regional Tabs */}
           <div className="px-5 py-3 space-y-2 bg-[#0E1319] border-b border-white/5 shrink-0">
             <div className="relative">
-              <Search size={15} className="absolute right-3.5 top-3 text-slate-400 pointer-events-none" />
+              <Search size={15} className={`absolute ${isAr ? 'right-3.5' : 'left-3.5'} top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none`} />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder={isAr ? 'ابحث باسم العملة، الرمز، أو الدولة...' : 'Search by currency, code, or country...'}
-                className="w-full bg-[#0A0D10] border border-white/10 rounded-xl py-2 pr-10 pl-9 text-xs text-[#F4F1EA] placeholder:text-slate-500 focus:border-[#D9B978]/50 outline-none transition-colors text-right"
+                className={`thari-input w-full bg-[#0A0D10] border border-white/10 rounded-xl text-sm text-[#F4F1EA] placeholder:text-slate-500 focus:border-[#D9B978]/50 outline-none transition-colors ${isAr ? 'pr-10 pl-10 text-right' : 'pl-10 pr-10 text-left'}`}
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label={isAr ? 'مسح البحث' : 'Clear search'}
-                  className="absolute left-3 top-2.5 p-2 -m-2 flex items-center justify-center text-slate-400 hover:text-white"
+                  className={`absolute ${isAr ? 'left-2.5' : 'right-2.5'} top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-400 hover:text-white`}
                 >
-                  <X size={14} />
+                  <X size={15} />
                 </button>
               )}
             </div>
@@ -325,7 +325,7 @@ export const CurrencyOnboardingModal: React.FC<CurrencyOnboardingModalProps> = (
           </div>
 
           {/* Currencies Grid Content */}
-          <div className="overflow-y-auto p-4 sm:p-5 custom-scrollbar flex-1 space-y-2">
+          <div className="overflow-y-auto p-4 sm:p-5 custom-scrollbar flex-1 min-h-0 space-y-2 overscroll-contain">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {filteredCurrencies.map(curr => {
                 const isBase = curr.code === selectedBaseCode;
@@ -436,7 +436,7 @@ export const CurrencyOnboardingModal: React.FC<CurrencyOnboardingModalProps> = (
           </div>
 
           {/* Footer Controls */}
-          <div className="p-4 bg-[#0A0D10] border-t border-white/10 flex items-center justify-between gap-3 shrink-0">
+          <div className="thari-modal-footer p-4 bg-[#0A0D10] border-t border-white/10 flex items-center justify-between gap-3 shrink-0">
             {step === 1 ? (
               <>
                 <div className="text-xs text-slate-400 font-bold">

@@ -20,6 +20,7 @@ import { ZakatProfile, Wallet, Debt, Currency } from '../types';
 import { TOKENS, ThemeMode } from '../theme/tokens';
 import { formatFinancialNumber } from './ElegantDashboard';
 import { parseArabicNumber, sanitizeNumericInput } from '../utils/formatters';
+import { FormModalShell } from './ui/FormModalShell';
 
 export type ZakatModalCategory = 
   | 'metals_rates'       // أسعار العيارات والفضة
@@ -119,51 +120,31 @@ export const ZakatAssetConfigModal: React.FC<ZakatAssetConfigModalProps> = ({
   const Icon = details.icon;
 
   const content = (
-    <AnimatePresence>
-      <div 
-        className="fixed inset-0 z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain bg-black/80 backdrop-blur-md no-print" 
-        dir="rtl"
-        onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      >
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 12 }}
-          transition={{ duration: 0.2 }}
-          className="w-full max-w-xl rounded-3xl border shadow-2xl overflow-hidden flex flex-col my-auto max-h-[90dvh] sm:max-h-[85dvh]"
-          style={{
-            backgroundColor: isDark ? '#10151C' : '#FFFFFF',
-            borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'
-          }}
-          onClick={e => e.stopPropagation()}
+    <FormModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title={details.title}
+      subtitle={details.subtitle}
+      icon={
+        <div className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${details.iconBg} ${details.iconColor}`}>
+          <Icon size={18} />
+        </div>
+      }
+      size="lg"
+      zIndexClass="z-[99999]"
+      language="ar"
+      footer={
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-full sm:w-auto sm:ms-auto min-h-[46px] px-6 py-2.5 rounded-2xl bg-[#D9B978] hover:bg-[#E5C17B] text-slate-950 text-xs sm:text-sm font-black transition-all shadow-sm active:scale-[0.98] flex items-center justify-center gap-1.5"
         >
-          {/* Modal Header */}
-          <div className="p-4 sm:p-5 border-b flex items-center justify-between gap-3 shrink-0"
-            style={{ borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)' }}
-          >
-            <div className="flex items-center gap-3">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${details.iconBg} ${details.iconColor}`}>
-                <Icon size={18} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-white tracking-tight">{details.title}</h3>
-                <p className="text-xs text-slate-400 leading-relaxed mt-0.5">{details.subtitle}</p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          {/* Modal Scrollable Body */}
-          <div 
-            className="p-4 sm:p-5 overflow-y-auto custom-scrollbar space-y-4 text-xs pb-6 overscroll-contain"
-          >
+          <Check size={16} strokeWidth={2.5} />
+          <span>حفظ وتحديث الوعاء</span>
+        </button>
+      }
+    >
+      <div className="space-y-4 text-xs" dir="rtl">
             
             {/* 1. METALS RATES MODAL CONTENT */}
             {category === 'metals_rates' && (
@@ -683,24 +664,8 @@ export const ZakatAssetConfigModal: React.FC<ZakatAssetConfigModalProps> = ({
                 </div>
               </div>
             )}
-          </div>
-
-          {/* Modal Footer */}
-          <div className="p-4 border-t flex items-center justify-end gap-2 shrink-0 bg-black/20"
-            style={{ borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)' }}
-          >
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-xl bg-[#D9B978] hover:bg-[#E5C17B] text-slate-950 text-xs font-bold transition-all shadow-sm active:scale-95 flex items-center gap-1.5"
-            >
-              <Check size={14} strokeWidth={2.5} />
-              <span>حفظ وتحديث الوعاء</span>
-            </button>
-          </div>
-        </motion.div>
       </div>
-    </AnimatePresence>
+    </FormModalShell>
   );
 
   return typeof document !== 'undefined' ? createPortal(content, document.body) : content;

@@ -76,14 +76,14 @@ export const TrashModal: React.FC<TrashModalProps> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       dir={isRTL ? 'rtl' : 'ltr'}
-      className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 no-print overflow-y-auto overscroll-contain"
+      className="thari-modal-backdrop fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 no-print overscroll-contain"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <motion.div
-        initial={{ scale: 0.95, y: 15, opacity: 0 }}
-        animate={{ scale: 1, y: 0, opacity: 1 }}
-        exit={{ scale: 0.95, y: 15, opacity: 0 }}
-        className="bg-slate-900 w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/10 flex flex-col max-h-[90dvh] sm:max-h-[85dvh] overflow-hidden text-start my-auto"
+        initial={{ y: 24, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 24, opacity: 0 }}
+        className="thari-modal-sheet bg-slate-900 w-full max-w-lg mx-auto rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/10 flex flex-col overflow-hidden text-start"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -216,7 +216,7 @@ export const TrashModal: React.FC<TrashModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="pt-3 border-t border-white/10 shrink-0">
+        <div className="thari-modal-footer pt-3 border-t border-white/10 shrink-0">
           <button
             type="button"
             onClick={onClose}

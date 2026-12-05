@@ -7,6 +7,8 @@ import { getTranslation, LanguageKey } from '../utils/translations';
 import { safeDiv, safeMul, safeAdd, safeSub } from '../utils/mathPrecision';
 import { useBackNavigation } from '../utils/backNavigation';
 import { NativeHaptics } from '../services/nativeServices';
+import { FormModalShell } from './ui/FormModalShell';
+import { NumericInput } from './ui/NumericInput';
 
 interface GoalTrackerProps {
   goals: Goal[];
@@ -245,231 +247,227 @@ const GoalTracker: React.FC<GoalTrackerProps> = ({
 
       {/* Add Goal Modal */}
       {showAdd && typeof document !== 'undefined' && createPortal(
-        <div 
-          className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain no-print"
-          onClick={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}
-        >
-          <div 
-            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl relative flex flex-col min-h-0 border border-white/10 max-h-[90dvh] sm:max-h-[85dvh] my-auto overflow-hidden" 
-            dir={isRtl ? 'rtl' : 'ltr'}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-center mb-4 shrink-0 pb-3 border-b border-white/10">
-              <h3 className="text-base sm:text-lg font-bold text-[#F4F1EA]">{t.newGoal}</h3>
-              <button onClick={() => setShowAdd(false)} className="p-3 bg-white/5 rounded-xl text-slate-400 hover:text-white transition-all"><X size={18} /></button>
-            </div>
-            <div 
-              className="flex-1 overflow-y-auto custom-scrollbar space-y-4 min-h-0 pr-1 pl-1 pb-6 overscroll-contain"
+        <FormModalShell
+          isOpen={showAdd}
+          onClose={() => setShowAdd(false)}
+          title={t.newGoal}
+          size="sm"
+          zIndexClass="z-[99999]"
+          language={isRtl ? 'ar' : 'en'}
+          footer={
+            <button
+              type="button"
+              onClick={() => {
+                if (name && target) {
+                  NativeHaptics.notification('SUCCESS').catch(() => {});
+                  onAddGoal({ name, targetAmount: parseArabicNumber(target), currentAmount: 0, color: '#D9B978', icon: 'Star', walletId: selectedWallet });
+                  setShowAdd(false); setName(''); setTarget('');
+                }
+              }}
+              disabled={!name || !target || parseArabicNumber(target) <= 0}
+              className="w-full min-h-[48px] py-3 bg-[#D9B978] hover:bg-[#E5C98D] disabled:opacity-40 text-[#0A0D10] font-black rounded-2xl text-sm shadow-lg shadow-[#D9B978]/20 active:scale-[0.98] transition-all cursor-pointer"
             >
-               <div className="space-y-1.5">
-                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">{t.goalDreamPrompt}</label>
-                 <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder={t.goalDreamPlaceholder} className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-medium text-xs border border-white/10 outline-none focus:border-[#D9B978]/50 transition-colors" />
-               </div>
-               
-               <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                   <div className="space-y-1.5">
-                     <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 text-center block">{t.targetAmount}</label>
-                     <input type="text" inputMode="decimal" value={target} onChange={e => setTarget(sanitizeNumericInput(e.target.value))} placeholder="0.00" className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-bold text-xs border border-white/10 outline-none focus:border-[#D9B978]/50 text-center transition-colors font-numeric" />
-                   </div>
-                   <div className="space-y-1.5">
-                     <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 text-center block">{t.linkToWallet}</label>
-                     <select value={selectedWallet} onChange={e => setSelectedWallet(e.target.value)} className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-xs text-[#F4F1EA] font-medium border border-white/10 outline-none focus:border-[#D9B978]/50 transition-colors">
-                        {wallets.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-                     </select>
-                   </div>
-               </div>
+              {t.createGoalNow}
+            </button>
+          }
+        >
+          <div className="space-y-4" dir={isRtl ? 'rtl' : 'ltr'}>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block">{t.goalDreamPrompt}</label>
+              <input
+                type="text"
+                enterKeyHint="next"
+                value={name}
+                onChange={e => setName(e.target.value)}
+                placeholder={t.goalDreamPlaceholder}
+                className="thari-input text-sm"
+              />
+            </div>
 
-               <button onClick={() => {
-                 if (name && target) {
-                   NativeHaptics.notification('SUCCESS').catch(() => {});
-                   onAddGoal({ name, targetAmount: parseArabicNumber(target), currentAmount: 0, color: '#D9B978', icon: 'Star', walletId: selectedWallet });
-                   setShowAdd(false); setName(''); setTarget('');
-                 }
-               }} className="w-full mt-4 py-3.5 sm:py-4 bg-[#D9B978] hover:bg-[#E5C98D] text-[#0A0D10] font-bold rounded-2xl text-xs sm:text-sm shadow-lg shadow-[#D9B978]/20 active:scale-95 transition-all">
-                 {t.createGoalNow}
-               </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <NumericInput
+                label={t.targetAmount}
+                value={target}
+                onChange={setTarget}
+                currencySymbol={currencySymbol}
+                placeholder="0.00"
+                variant="standard"
+              />
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block">{t.linkToWallet}</label>
+                <select
+                  value={selectedWallet}
+                  onChange={e => setSelectedWallet(e.target.value)}
+                  className="thari-input text-sm"
+                >
+                  {wallets.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+              </div>
             </div>
           </div>
-        </div>,
+        </FormModalShell>,
         document.body
       )}
 
       {/* Deposit to Goal Modal */}
       {depositGoalId && activeDepositGoal && typeof document !== 'undefined' && createPortal(
-        <div 
-          className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain no-print"
-          onClick={(e) => { if (e.target === e.currentTarget) { setDepositGoalId(null); setDepositAmount(''); } }}
+        <FormModalShell
+          isOpen={true}
+          onClose={() => { setDepositGoalId(null); setDepositAmount(''); }}
+          title={isRtl ? 'إيداع في الهدف' : 'Deposit into Goal'}
+          subtitle={activeDepositGoal.name}
+          size="sm"
+          zIndexClass="z-[99999]"
+          language={isRtl ? 'ar' : 'en'}
+          footer={
+            <button
+              type="button"
+              onClick={handleDepositSubmit}
+              disabled={!depositAmount || parseArabicNumber(depositAmount) <= 0}
+              className="w-full min-h-[48px] py-3 bg-[#D9B978] hover:bg-[#E5C98D] disabled:opacity-40 text-[#0A0D10] font-black rounded-2xl text-sm shadow-lg shadow-[#D9B978]/20 active:scale-[0.98] transition-all cursor-pointer"
+            >
+              {isRtl ? 'تأكيد الإيداع' : 'Confirm Deposit'}
+            </button>
+          }
         >
-          <div 
-            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl relative flex flex-col min-h-0 border border-white/10 max-h-[90dvh] sm:max-h-[85dvh] my-auto overflow-hidden" 
-            dir={isRtl ? 'rtl' : 'ltr'}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-center mb-4 shrink-0 pb-3 border-b border-white/10">
-              <div>
-                <h3 className="text-base sm:text-lg font-bold text-[#F4F1EA]">{isRtl ? 'إيداع في الهدف' : 'Deposit into Goal'}</h3>
-                <p className="text-xs text-[#D9B978] mt-0.5">{activeDepositGoal.name}</p>
-              </div>
-              <button onClick={() => { setDepositGoalId(null); setDepositAmount(''); }} className="p-3 bg-white/5 rounded-xl text-slate-400 hover:text-white transition-all"><X size={18} /></button>
+          <div className="space-y-4" dir={isRtl ? 'rtl' : 'ltr'}>
+            <div className="p-3.5 bg-[#0A0D10] rounded-2xl border border-white/[0.08] flex justify-between items-center text-xs">
+              <span className="text-slate-400 font-medium">{isRtl ? 'المحقق حالياً' : 'Current Progress'}</span>
+              <span className="font-bold text-[#F4F1EA] font-numeric" dir="ltr">
+                {formatFinancialNumber(activeDepositGoal.currentAmount)} / {formatFinancialNumber(activeDepositGoal.targetAmount)} {currencySymbol}
+              </span>
             </div>
-            
-            <div className="space-y-4 flex-1 overflow-y-auto custom-scrollbar pb-6 overscroll-contain">
-              <div className="p-3 bg-[#0A0D10] rounded-2xl border border-white/5 flex justify-between items-center text-xs">
-                <span className="text-slate-400">{isRtl ? 'المحقق حالياً' : 'Current Progress'}</span>
-                <span className="font-bold text-[#F4F1EA] font-numeric">{formatFinancialNumber(activeDepositGoal.currentAmount)} / {formatFinancialNumber(activeDepositGoal.targetAmount)} {currencySymbol}</span>
-              </div>
 
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">{isRtl ? 'مبلغ الإيداع' : 'Deposit Amount'}</label>
-                <input 
-                  type="text" 
-                  inputMode="decimal" 
-                  autoFocus
-                  value={depositAmount} 
-                  onChange={e => setDepositAmount(sanitizeNumericInput(e.target.value))} 
-                  placeholder="0.00" 
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-bold text-sm border border-white/10 outline-none focus:border-[#D9B978]/50 text-center transition-colors font-numeric" 
-                />
-              </div>
+            <NumericInput
+              label={isRtl ? 'مبلغ الإيداع' : 'Deposit Amount'}
+              value={depositAmount}
+              onChange={setDepositAmount}
+              currencySymbol={currencySymbol}
+              placeholder="0.00"
+              autoFocus
+              variant="hero"
+              accentTextClass="text-[#D9B978]"
+            />
 
-              {/* Source Wallet Selector */}
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 block text-start">
-                  {isRtl ? 'المحفظة / الحساب المخصوم منه' : 'Source Account / Wallet'}
-                </label>
-                <select
-                  value={depositWalletId}
-                  onChange={e => setDepositWalletId(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-xs text-[#F4F1EA] font-medium border border-white/10 outline-none focus:border-[#D9B978]/50 transition-colors"
-                >
-                  {wallets.map(w => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} ({w.currencyCode})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Deduct from wallet checkbox */}
-              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#0A0D10] border border-white/10 cursor-pointer">
-                <input 
-                  type="checkbox" 
-                  checked={deductFromWallet} 
-                  onChange={e => setDeductFromWallet(e.target.checked)}
-                  className="rounded text-[#D9B978] focus:ring-0 w-4 h-4 cursor-pointer"
-                />
-                <span className="text-xs font-bold text-slate-300">
-                  {isRtl ? 'خصم المبلغ وقيده من رصيد المحفظة في الحسابات' : 'Deduct amount & record outflow in wallet accounts'}
-                </span>
+            {/* Source Wallet Selector */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block text-start">
+                {isRtl ? 'المحفظة / الحساب المخصوم منه' : 'Source Account / Wallet'}
               </label>
-
-              <button 
-                onClick={handleDepositSubmit}
-                disabled={!depositAmount || parseArabicNumber(depositAmount) <= 0}
-                className="w-full mt-2 py-3.5 sm:py-4 bg-[#D9B978] hover:bg-[#E5C98D] disabled:opacity-40 text-[#0A0D10] font-bold rounded-2xl text-xs sm:text-sm shadow-lg shadow-[#D9B978]/20 active:scale-95 transition-all cursor-pointer"
+              <select
+                value={depositWalletId}
+                onChange={e => setDepositWalletId(e.target.value)}
+                className="thari-input text-sm"
               >
-                {isRtl ? 'تأكيد الإيداع' : 'Confirm Deposit'}
-              </button>
+                {wallets.map(w => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({w.currencyCode})
+                  </option>
+                ))}
+              </select>
             </div>
+
+            {/* Deduct from wallet checkbox */}
+            <label className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0A0D10] border border-white/10 cursor-pointer min-h-[48px]">
+              <input
+                type="checkbox"
+                checked={deductFromWallet}
+                onChange={e => setDeductFromWallet(e.target.checked)}
+                className="rounded text-[#D9B978] focus:ring-0 w-4 h-4 cursor-pointer shrink-0"
+              />
+              <span className="text-xs font-bold text-slate-300 leading-relaxed">
+                {isRtl ? 'خصم المبلغ وقيده من رصيد المحفظة في الحسابات' : 'Deduct amount & record outflow in wallet accounts'}
+              </span>
+            </label>
           </div>
-        </div>,
+        </FormModalShell>,
         document.body
       )}
 
       {/* Withdraw / Refund from Goal Modal */}
       {withdrawGoalId && activeWithdrawGoal && typeof document !== 'undefined' && createPortal(
-        <div 
-          className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain no-print"
-          onClick={(e) => { if (e.target === e.currentTarget) { setWithdrawGoalId(null); setWithdrawAmount(''); } }}
+        <FormModalShell
+          isOpen={true}
+          onClose={() => { setWithdrawGoalId(null); setWithdrawAmount(''); }}
+          title={isRtl ? 'سحب واسترداد من الهدف' : 'Withdraw from Goal'}
+          subtitle={activeWithdrawGoal.name}
+          size="sm"
+          zIndexClass="z-[99999]"
+          language={isRtl ? 'ar' : 'en'}
+          footer={
+            <button
+              type="button"
+              onClick={handleWithdrawSubmit}
+              disabled={!withdrawAmount || parseArabicNumber(withdrawAmount) <= 0 || parseArabicNumber(withdrawAmount) > (activeWithdrawGoal.currentAmount || 0)}
+              className="w-full min-h-[48px] py-3 bg-[#C98387] hover:bg-[#d89296] disabled:opacity-40 text-slate-950 font-black rounded-2xl text-sm shadow-lg shadow-[#C98387]/20 active:scale-[0.98] transition-all cursor-pointer"
+            >
+              {isRtl ? 'تأكيد السحب والاسترداد' : 'Confirm Withdrawal'}
+            </button>
+          }
         >
-          <div 
-            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl relative flex flex-col min-h-0 border border-white/10 max-h-[90dvh] sm:max-h-[85dvh] my-auto overflow-hidden" 
-            dir={isRtl ? 'rtl' : 'ltr'}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-center mb-4 shrink-0 pb-3 border-b border-white/10">
-              <div>
-                <h3 className="text-base sm:text-lg font-bold text-[#F4F1EA]">
-                  {isRtl ? 'سحب واسترداد من الهدف' : 'Withdraw from Goal'}
-                </h3>
-                <p className="text-xs text-[#C98387] mt-0.5">{activeWithdrawGoal.name}</p>
-              </div>
-              <button onClick={() => { setWithdrawGoalId(null); setWithdrawAmount(''); }} className="p-2 bg-white/5 rounded-xl text-slate-400 hover:text-white transition-all">
-                <X size={18} />
-              </button>
+          <div className="space-y-4" dir={isRtl ? 'rtl' : 'ltr'}>
+            <div className="p-3.5 bg-[#0A0D10] rounded-2xl border border-white/[0.08] flex justify-between items-center text-xs">
+              <span className="text-slate-400 font-medium">{isRtl ? 'الرصيد المدخر في الهدف' : 'Saved Balance in Goal'}</span>
+              <span className="font-bold text-[#8EB9A7] font-numeric" dir="ltr">
+                {formatFinancialNumber(activeWithdrawGoal.currentAmount)} {currencySymbol}
+              </span>
             </div>
-            
-            <div className="space-y-4 flex-1 overflow-y-auto custom-scrollbar pb-6 overscroll-contain">
-              <div className="p-3 bg-[#0A0D10] rounded-2xl border border-white/5 flex justify-between items-center text-xs">
-                <span className="text-slate-400">{isRtl ? 'الرصيد المدخر في الهدف' : 'Saved Balance in Goal'}</span>
-                <span className="font-bold text-[#8EB9A7] font-numeric">
-                  {formatFinancialNumber(activeWithdrawGoal.currentAmount)} {currencySymbol}
-                </span>
-              </div>
 
-              <div className="space-y-1.5">
-                <div className="flex justify-between items-center px-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{isRtl ? 'مبلغ السحب' : 'Withdrawal Amount'}</label>
-                  <button
-                    type="button"
-                    onClick={() => setWithdrawAmount(String(activeWithdrawGoal.currentAmount || 0))}
-                    className="text-[10px] text-[#D9B978] hover:underline font-bold"
-                  >
-                    {isRtl ? 'سحب كامل المبلغ' : 'Full Amount'}
-                  </button>
-                </div>
-                <input 
-                  type="text" 
-                  inputMode="decimal" 
-                  autoFocus
-                  value={withdrawAmount} 
-                  onChange={e => setWithdrawAmount(sanitizeNumericInput(e.target.value))} 
-                  placeholder="0.00" 
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-bold text-sm border border-white/10 outline-none focus:border-[#C98387]/50 text-center transition-colors font-numeric" 
-                />
-              </div>
-
-              {/* Destination Wallet Selector */}
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 block text-start">
-                  {isRtl ? 'المحفظة / الحساب المستلم للمبلغ' : 'Receiving Account / Wallet'}
-                </label>
-                <select
-                  value={withdrawWalletId}
-                  onChange={e => setWithdrawWalletId(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-xs text-[#F4F1EA] font-medium border border-white/10 outline-none focus:border-[#8EB9A7]/50 transition-colors"
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center px-0.5">
+                <label className="text-xs font-bold text-[#B8C1CC]">{isRtl ? 'مبلغ السحب' : 'Withdrawal Amount'}</label>
+                <button
+                  type="button"
+                  onClick={() => setWithdrawAmount(String(activeWithdrawGoal.currentAmount || 0))}
+                  className="text-xs text-[#D9B978] hover:underline font-bold px-2 py-1 rounded-lg bg-[#D9B978]/10"
                 >
-                  {wallets.map(w => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} ({w.currencyCode})
-                    </option>
-                  ))}
-                </select>
+                  {isRtl ? 'سحب كامل المبلغ' : 'Full Amount'}
+                </button>
               </div>
-
-              {/* Credit to wallet checkbox */}
-              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#0A0D10] border border-white/10 cursor-pointer">
-                <input 
-                  type="checkbox" 
-                  checked={creditToWallet} 
-                  onChange={e => setCreditToWallet(e.target.checked)}
-                  className="rounded text-[#8EB9A7] focus:ring-0 w-4 h-4 cursor-pointer"
-                />
-                <span className="text-xs font-bold text-slate-300">
-                  {isRtl ? 'إيداع المبلغ وقيده في رصيد المحفظة كاسترداد مدخرات' : 'Deposit amount & record inflow in wallet accounts'}
-                </span>
-              </label>
-
-              <button 
-                onClick={handleWithdrawSubmit}
-                disabled={!withdrawAmount || parseArabicNumber(withdrawAmount) <= 0 || parseArabicNumber(withdrawAmount) > (activeWithdrawGoal.currentAmount || 0)}
-                className="w-full mt-2 py-3.5 sm:py-4 bg-[#C98387] hover:bg-[#d89296] disabled:opacity-40 text-slate-950 font-bold rounded-2xl text-xs sm:text-sm shadow-lg shadow-[#C98387]/20 active:scale-95 transition-all cursor-pointer"
-              >
-                {isRtl ? 'تأكيد السحب والاسترداد' : 'Confirm Withdrawal'}
-              </button>
+              <NumericInput
+                value={withdrawAmount}
+                onChange={setWithdrawAmount}
+                currencySymbol={currencySymbol}
+                placeholder="0.00"
+                autoFocus
+                variant="hero"
+                accentTextClass="text-[#C98387]"
+                accentBorderClass="border-white/10 focus-within:border-[#C98387]/70 focus-within:ring-2 focus-within:ring-[#C98387]/20"
+              />
             </div>
+
+            {/* Destination Wallet Selector */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block text-start">
+                {isRtl ? 'المحفظة / الحساب المستلم للمبلغ' : 'Receiving Account / Wallet'}
+              </label>
+              <select
+                value={withdrawWalletId}
+                onChange={e => setWithdrawWalletId(e.target.value)}
+                className="thari-input text-sm"
+              >
+                {wallets.map(w => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({w.currencyCode})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Credit to wallet checkbox */}
+            <label className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0A0D10] border border-white/10 cursor-pointer min-h-[48px]">
+              <input
+                type="checkbox"
+                checked={creditToWallet}
+                onChange={e => setCreditToWallet(e.target.checked)}
+                className="rounded text-[#8EB9A7] focus:ring-0 w-4 h-4 cursor-pointer shrink-0"
+              />
+              <span className="text-xs font-bold text-slate-300 leading-relaxed">
+                {isRtl ? 'إيداع المبلغ وقيده في رصيد المحفظة كاسترداد مدخرات' : 'Deposit amount & record inflow in wallet accounts'}
+              </span>
+            </label>
           </div>
-        </div>,
+        </FormModalShell>,
         document.body
       )}
     </div>

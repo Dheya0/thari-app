@@ -6,6 +6,7 @@ import { parseArabicNumber, formatFinancialNumber, sanitizeNumericInput } from '
 import { convertCurrency, DEFAULT_EXCHANGE_RATES } from '../constants';
 import { safeAdd, safeSub, safeMul, safeDiv, roundToCurrency } from '../utils/mathPrecision';
 import { NativeHaptics } from '../services/nativeServices';
+import { NumericInput } from './ui/NumericInput';
 
 interface BudgetManagerProps {
   budgets: Budget[];
@@ -303,31 +304,31 @@ const BudgetManager: React.FC<BudgetManagerProps> = ({
           <h4 className="text-xs font-bold text-[#F4F1EA] uppercase tracking-wider">ضبط حدود التشغيل الاحتياطية لتصنيف محدد</h4>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <select 
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
+          <select
             value={selectedCat}
             onChange={e => setSelectedCat(e.target.value)}
-            className="w-full p-3.5 rounded-xl bg-[#0A0D10] border border-white/10 outline-none text-[#F4F1EA] font-medium text-xs focus:border-[#D9B978]/50 transition-colors"
+            className="thari-input text-sm"
           >
             <option value="" className="bg-[#11161C] text-slate-300">انقر هنا لاختيار التصنيف الجاري</option>
             {expenseCategories.map(c => (
               <option key={c.id} value={c.id} className="bg-[#11161C] text-[#F4F1EA]">{c.name}</option>
             ))}
           </select>
-          
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-               <input 
-                type="text"
-                inputMode="decimal"
-                placeholder="الحد المقترح للصرف"
+
+          <div className="flex flex-col xs:flex-row gap-2.5 items-stretch">
+            <div className="flex-1 min-w-0">
+              <NumericInput
                 value={amount}
-                onChange={e => setAmount(sanitizeNumericInput(e.target.value))}
-                className="w-full p-3.5 rounded-xl bg-[#0A0D10] border border-white/10 outline-none text-[#F4F1EA] font-bold text-xs focus:border-[#D9B978]/50 transition-colors font-numeric"
+                onChange={setAmount}
+                currencySymbol={resolvedSymbol}
+                placeholder="0.00"
+                ariaLabel={isRtl ? 'الحد المقترح للصرف' : 'Target spending limit'}
+                variant="standard"
               />
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-500">{resolvedSymbol}</span>
             </div>
-            <button 
+            <button
+              type="button"
               onClick={() => {
                 if (selectedCat && amount) {
                   NativeHaptics.notification('SUCCESS').catch(() => {});
@@ -336,7 +337,8 @@ const BudgetManager: React.FC<BudgetManagerProps> = ({
                   setSelectedCat('');
                 }
               }}
-              className="bg-[#D9B978] hover:bg-[#E5C98D] text-[#0A0D10] px-5 font-bold text-xs rounded-xl active:scale-95 transition-all shadow-md shadow-[#D9B978]/20 shrink-0"
+              disabled={!selectedCat || !amount || parseArabicNumber(amount) <= 0}
+              className="bg-[#D9B978] hover:bg-[#E5C98D] disabled:opacity-40 text-[#0A0D10] min-h-[48px] px-5 font-black text-xs sm:text-sm rounded-2xl active:scale-[0.98] transition-all shadow-md shadow-[#D9B978]/20 shrink-0 self-start"
             >
               {isRtl ? 'حفظ وتطبيق' : 'Save & Apply'}
             </button>

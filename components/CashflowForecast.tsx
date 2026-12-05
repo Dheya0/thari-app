@@ -43,6 +43,8 @@ interface CashflowForecastProps {
 }
 
 import { NativeHaptics } from '../services/nativeServices';
+import { parseArabicNumber } from '../utils/formatters';
+import { NumericInput } from './ui/NumericInput';
 
 const CashflowForecastComponent: React.FC<CashflowForecastProps> = ({
   wallets,
@@ -60,7 +62,8 @@ const CashflowForecastComponent: React.FC<CashflowForecastProps> = ({
   const [horizonDays, setHorizonDays] = useState<30 | 60 | 90>(30);
   const [selectedCurrencyCode, setSelectedCurrencyCode] = useState<string | null>(null);
   const [showWhatIf, setShowWhatIf] = useState<boolean>(false);
-  const [whatIfExpense, setWhatIfExpense] = useState<number>(0);
+  const [whatIfExpenseRaw, setWhatIfExpenseRaw] = useState<string>('');
+  const whatIfExpense = Math.max(0, parseArabicNumber(whatIfExpenseRaw));
   const [includeReceivables, setIncludeReceivables] = useState<boolean>(false);
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
 
@@ -292,7 +295,7 @@ const CashflowForecastComponent: React.FC<CashflowForecastProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setWhatIfExpense(0);
+                      setWhatIfExpenseRaw('');
                       setIncludeReceivables(false);
                     }}
                     className="text-[11px] text-amber-400 hover:underline flex items-center gap-1 font-bold"
@@ -306,25 +309,15 @@ const CashflowForecastComponent: React.FC<CashflowForecastProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Simulated Extra Expense */}
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-slate-300 block">
-                    محاكاة مصروف استثنائي طارئ ({metrics.currencyCode}):
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      min="0"
-                      value={whatIfExpense || ''}
-                      onChange={(e) => setWhatIfExpense(Math.max(0, Number(e.target.value)))}
-                      placeholder="أدخل مبلغ المصروف الطارئ..."
-                      className="w-full bg-[#0A0D10] border border-white/10 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white outline-none focus:border-[#D9B978] transition-colors"
-                    />
-                    <span className="absolute left-3 top-2.5 text-[10px] text-slate-400 font-bold">
-                      {metrics.currencySymbol}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-400">
-                    يخصم فورياً من رصيد السيولة لاختبار أثره على ميزانيتك وأمانك المالي.
-                  </p>
+                  <NumericInput
+                    label={`محاكاة مصروف استثنائي طارئ (${metrics.currencyCode}):`}
+                    value={whatIfExpenseRaw}
+                    onChange={setWhatIfExpenseRaw}
+                    currencySymbol={metrics.currencySymbol}
+                    placeholder="0.00"
+                    variant="standard"
+                    hint="يخصم فورياً من رصيد السيولة لاختبار أثره على ميزانيتك وأمانك المالي."
+                  />
                 </div>
 
                 {/* Simulated Receivables Collection Toggle */}

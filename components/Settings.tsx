@@ -7,57 +7,60 @@ import {
 } from 'lucide-react';
 import { Currency, Wallet, Category, Transaction } from '../types';
 import { getTranslation, getLocalizedCurrency } from '../utils/translations';
-import { sanitizeNumericInput } from '../utils/formatters';
+import { sanitizeNumericInput, parseArabicNumber } from '../utils/formatters';
 import { encryptData, decryptData } from '../services/encryptionService';
 import { createFullBackupPayload, inspectAndDecryptBackupString, validateAndInspectBackup } from '../services/backupService';
 import { authenticateBiometrics, checkBiometricAvailable, isNativeCapacitorEnvironment, isStandalonePwaMode } from '../services/biometricService';
 import { getIcon, DEFAULT_EXCHANGE_RATES, DEFAULT_CURRENCIES, convertCurrency } from '../constants';
 import { useBackNavigation } from '../utils/backNavigation';
 import { NativeHaptics } from '../services/nativeServices';
+import { FormModalShell } from './ui/FormModalShell';
+import { NumericInput } from './ui/NumericInput';
 
 const LazyReportModal = React.lazy(() => import('./reports/ReportModal').then(m => ({ default: m.ReportModal })));
 
 const COLORS = ['#D9B978', '#8EB9A7', '#759BC8', '#C98387', '#C5A25D', '#A898D0', '#D4836A', '#9EAA9F', '#BFA054', '#8C9BAE'];
 const ICONS = ['Utensils', 'Car', 'Home', 'Receipt', 'Film', 'HeartPulse', 'GraduationCap', 'Briefcase', 'Wallet', 'CreditCard', 'ShoppingBag', 'Gift', 'PiggyBank', 'Coffee', 'Zap', 'Bus', 'Plane', 'Smartphone', 'ShieldCheck'];
 
-const Modal = ({ title, children, onClose }: { title: string, children?: React.ReactNode, onClose: () => void }) => {
+const Modal = ({ title, children, onClose, footer }: { title: string, children?: React.ReactNode, onClose: () => void, footer?: React.ReactNode }) => {
     const modalContent = (
-        <div 
-            className="fixed inset-0 bg-[#0A0D10]/88 z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain no-print"
-            onClick={(e) => {
-                if (e.target === e.currentTarget) onClose();
-            }}
+        <FormModalShell
+            isOpen={true}
+            onClose={onClose}
+            title={title}
+            footer={footer}
+            size="md"
+            zIndexClass="z-[99999]"
         >
-            <div 
-                className="bg-[#11161C] w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl border border-white/10 flex flex-col max-h-[90dvh] sm:max-h-[85dvh] overflow-hidden my-auto"
-                onClick={e => e.stopPropagation()}
-            >
-                <div className="flex justify-between items-center mb-4 sm:mb-6 shrink-0 pb-3 border-b border-white/5">
-                    <h3 className="text-lg sm:text-xl font-black text-[#F4F1EA] tracking-tight">{title}</h3>
-                    <button onClick={onClose} className="p-2.5 bg-[#0A0D10] hover:bg-[#11161C] rounded-2xl text-slate-400 hover:text-white active:scale-90 transition-all"><X size={18} /></button>
-                </div>
-                <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 min-h-0 px-1 pb-6 overscroll-contain">
-                    {children}
-                </div>
+            <div className="space-y-4">
+                {children}
             </div>
-        </div>
+        </FormModalShell>
     );
     return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
 
-const InputField = ({ label, value, onChange, placeholder, ...props }: any) => (
-    <div className="space-y-2">
-        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">{label}</label>
-        <input 
-            type="text" 
-            value={value} 
-            onChange={e => onChange(e.target.value)} 
-            placeholder={placeholder} 
-            className="w-full p-4 rounded-2xl bg-[#0A0D10] border border-white/10 text-[#F4F1EA] font-bold outline-none focus:border-[#D9B978] transition-all shadow-inner text-start"
-            {...props}
-        />
-    </div>
-);
+const InputField = ({ label, value, onChange, placeholder, inputMode, ...props }: any) => {
+    const isNumeric = inputMode === 'decimal' || inputMode === 'numeric';
+    return (
+        <div className="space-y-1.5">
+            <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block">{label}</label>
+            <input
+                type="text"
+                inputMode={inputMode}
+                pattern={inputMode === 'numeric' ? '[0-9]*' : undefined}
+                dir={isNumeric ? 'ltr' : undefined}
+                autoComplete={isNumeric ? 'off' : undefined}
+                spellCheck={isNumeric ? false : undefined}
+                value={value}
+                onChange={e => onChange(e.target.value)}
+                placeholder={placeholder}
+                className={`thari-input text-sm ${isNumeric ? 'font-numeric tabular-nums text-left' : 'text-start'}`}
+                {...props}
+            />
+        </div>
+    );
+};
 
 const ActionButton = ({ label, onClick, variant = 'primary' }: any) => (
     <button 
@@ -324,11 +327,11 @@ export default function Settings({
   }, [appState?.exchangeRates, exchangeRates]);
 
   const handleSaveAllManualRates = () => {
-    const sanaaNum = parseFloat(manualYerSanaa100);
-    const adenNum = parseFloat(manualYerAden100);
-    const usdAdenNum = parseFloat(manualUsdInAden100);
-    const egpNum = parseFloat(manualEgp100);
-    const usdSarNum = parseFloat(manualUsdInSar);
+    const sanaaNum = parseArabicNumber(manualYerSanaa100);
+    const adenNum = parseArabicNumber(manualYerAden100);
+    const usdAdenNum = parseArabicNumber(manualUsdInAden100);
+    const egpNum = parseArabicNumber(manualEgp100);
+    const usdSarNum = parseArabicNumber(manualUsdInSar);
 
     if (isNaN(sanaaNum) || sanaaNum <= 0 || isNaN(adenNum) || adenNum <= 0) {
       showToast(localLanguage === 'en' ? 'Please enter valid exchange rates' : 'يرجى إدخال أرقام صحيحة لأسعار الصرف', 'error');
@@ -396,7 +399,7 @@ export default function Settings({
   const saveRateEditor = () => {
     if (!editingRateCurrency) return;
     const code = editingRateCurrency.code;
-    const num = parseFloat(rateInputVal);
+    const num = parseArabicNumber(rateInputVal);
     if (isNaN(num) || num <= 0) {
       showToast(localLanguage === 'en' ? 'Please enter a valid rate' : 'يرجى إدخال قيمة صحيحة', 'error');
       return;
@@ -416,7 +419,7 @@ export default function Settings({
 
     // If editing YER_ADEN and user also specified USD 100 rate in subVal
     if (code === 'YER_ADEN' && rateInputSubVal) {
-      const subNum = parseFloat(rateInputSubVal);
+      const subNum = parseArabicNumber(rateInputSubVal);
       if (!isNaN(subNum) && subNum > 0) {
         // subNum is 100 USD in YER_ADEN => 1 USD = (subNum / 100) YER_ADEN
         // 1 USD in SAR = (subNum / 100) * calculatedRate
@@ -424,7 +427,7 @@ export default function Settings({
         updated['USD'] = newUsdRate;
       }
     } else if (code === 'USD' && rateInputSubVal) {
-      const subNum = parseFloat(rateInputSubVal);
+      const subNum = parseArabicNumber(rateInputSubVal);
       if (!isNaN(subNum) && subNum > 0) {
         // subNum is 100 USD in YER_ADEN => 1 YER_ADEN = 100 * calculatedRate / subNum SAR
         const newAdenRate = (100.0 * calculatedRate) / subNum;
@@ -442,7 +445,7 @@ export default function Settings({
     const code = newCurrencyData.code.trim().toUpperCase();
     const name = newCurrencyData.name.trim();
     const symbol = newCurrencyData.symbol.trim() || code;
-    const rate = parseFloat(newCurrencyData.rate);
+    const rate = parseArabicNumber(newCurrencyData.rate);
 
     if (!code || !name) {
       showToast(localLanguage === 'en' ? 'Currency code and name are required' : 'يرجى إدخال رمز واسم العملة', 'error');
@@ -875,20 +878,20 @@ export default function Settings({
             <Modal title={editingWallet ? t.editWallet : t.addWallet} onClose={() => setShowWalletForm(false)}>
                 <div className="space-y-6">
                     <InputField label={t.walletNameOrAccount} value={walletData.name} onChange={(v: string) => setWalletData({...walletData, name: v})} placeholder={t.walletPlaceholder} />
-                    <InputField 
-                      label={editingWallet ? (localLanguage === 'en' ? 'Current Balance in Wallet' : 'الرصيد الفعلي الحالي في المحفظة') : (localLanguage === 'en' ? 'Initial Opening Balance' : 'الرصيد الافتتاحي المتوفر')} 
-                      value={walletData.initialBalance} 
-                      onChange={(v: string) => setWalletData({...walletData, initialBalance: sanitizeNumericInput(v)})} 
-                      placeholder="0.00" 
-                      type="text" 
-                      inputMode="decimal" 
+                    <NumericInput
+                      label={editingWallet ? (localLanguage === 'en' ? 'Current Balance in Wallet' : 'الرصيد الفعلي الحالي في المحفظة') : (localLanguage === 'en' ? 'Initial Opening Balance' : 'الرصيد الافتتاحي المتوفر')}
+                      value={walletData.initialBalance}
+                      onChange={(v: string) => setWalletData({...walletData, initialBalance: v})}
+                      currencySymbol={safeCurrencies.find(c => c.code === walletData.currencyCode)?.symbol || walletData.currencyCode}
+                      placeholder="0.00"
+                      variant="standard"
                     />
-                    <div className="space-y-2">
-                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">{t.currency}</label>
-                        <select 
-                          value={walletData.currencyCode} 
+                    <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block">{t.currency}</label>
+                        <select
+                          value={walletData.currencyCode}
                           onChange={e => setWalletData({...walletData, currencyCode: e.target.value})}
-                          className="w-full p-4 rounded-2xl bg-[#0A0D10] border border-white/10 text-[#F4F1EA] font-bold outline-none"
+                          className="thari-input text-sm"
                         >
                            {safeCurrencies.map(c => (
                               <option key={c.code} value={c.code} className="bg-[#11161C] text-white">{c.name} ({c.code})</option>
@@ -1198,150 +1201,129 @@ export default function Settings({
 
         {/* Edit Rate Modal */}
         {editingRateCurrency && (
-          <Modal 
+          <Modal
             title={`${isArabic ? 'تعديل سعر صرف' : 'Edit Rate'}: ${getLocalizedCurrency(editingRateCurrency.code, editingRateCurrency.name, editingRateCurrency.symbol, localLanguage || 'ar').name}`}
             onClose={() => setEditingRateCurrency(null)}
-          >
-            <div className="space-y-4 pb-24">
-              {editingRateCurrency.code === 'YER_SANAA' && (
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-slate-300">
-                    {isArabic ? 'كم يساوي 100 ريال سعودي بالريال اليمني (صنعاء)؟' : 'How much is 100 SAR in YER (Sanaa)?'}
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={rateInputVal}
-                    onChange={e => setRateInputVal(e.target.value)}
-                    placeholder="14000"
-                    className="w-full p-4 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black text-lg border border-white/10 focus:border-[#D9B978] outline-none"
-                  />
-                  <p className="text-[11px] text-emerald-400 font-bold">
-                    {isArabic ? `النتيجة: 100 ر.س = ${parseFloat(rateInputVal) || 0} ر.ي (1 ر.س = ${((parseFloat(rateInputVal) || 0) / 100).toFixed(1)} ر.ي)` : ''}
-                  </p>
-                </div>
-              )}
-
-              {editingRateCurrency.code === 'YER_ADEN' && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <label className="text-xs font-black text-slate-300">
-                      {isArabic ? 'كم يساوي 100 ريال سعودي بالريال اليمني (عدن)؟' : 'How much is 100 SAR in YER (Aden)?'}
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={rateInputVal}
-                      onChange={e => setRateInputVal(e.target.value)}
-                      placeholder="41000"
-                      className="w-full p-4 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black text-lg border border-white/10 focus:border-[#D9B978] outline-none"
-                    />
-                    <p className="text-[11px] text-emerald-400 font-bold">
-                      {isArabic ? `100 ر.س = ${(parseFloat(rateInputVal) || 0).toLocaleString()} ر.ي (1 ر.س = ${((parseFloat(rateInputVal) || 0) / 100).toFixed(1)} ر.ي)` : ''}
-                    </p>
-                  </div>
-
-                  <div className="space-y-2 pt-2 border-t border-white/5">
-                    <label className="text-xs font-black text-slate-300">
-                      {isArabic ? 'وكم يساوي 100 دولار بالريال اليمني (عدن)؟' : 'How much is 100 USD in YER (Aden)?'}
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={rateInputSubVal}
-                      onChange={e => setRateInputSubVal(e.target.value)}
-                      placeholder="157600"
-                      className="w-full p-4 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black text-lg border border-white/10 focus:border-[#D9B978] outline-none"
-                    />
-                    <p className="text-[11px] text-amber-400 font-bold">
-                      {isArabic ? `100 $ = ${(parseFloat(rateInputSubVal) || 0).toLocaleString()} ر.ي (1 $ = ${((parseFloat(rateInputSubVal) || 0) / 100).toFixed(1)} ر.ي)` : ''}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {editingRateCurrency.code === 'USD' && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <label className="text-xs font-black text-slate-300">
-                      {isArabic ? 'سعر 1 دولار أمريكي بالريال السعودي (SAR):' : 'Rate of 1 USD in SAR:'}
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={rateInputVal}
-                      onChange={e => setRateInputVal(e.target.value)}
-                      placeholder="3.844"
-                      className="w-full p-4 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black text-lg border border-white/10 focus:border-[#D9B978] outline-none"
-                    />
-                  </div>
-
-                  <div className="space-y-2 pt-2 border-t border-white/5">
-                    <label className="text-xs font-black text-slate-300">
-                      {isArabic ? 'أو كم يساوي 100 دولار بالريال اليمني عدن؟' : 'Or how much is 100 USD in YER (Aden)?'}
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={rateInputSubVal}
-                      onChange={e => setRateInputSubVal(e.target.value)}
-                      placeholder="157600"
-                      className="w-full p-4 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black text-lg border border-white/10 focus:border-[#D9B978] outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {editingRateCurrency.code === 'EGP' && (
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-slate-300">
-                    {isArabic ? 'كم يساوي 100 ريال سعودي بالجنيه المصري؟' : 'How much is 100 SAR in EGP?'}
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={rateInputVal}
-                    onChange={e => setRateInputVal(e.target.value)}
-                    placeholder="1250"
-                    className="w-full p-4 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black text-lg border border-white/10 focus:border-[#D9B978] outline-none"
-                  />
-                  <p className="text-[11px] text-emerald-400 font-bold">
-                    {isArabic ? `100 ر.س = ${(parseFloat(rateInputVal) || 0).toLocaleString()} ج.م (1 ج.م = ${(100 / (parseFloat(rateInputVal) || 1250)).toFixed(3)} ر.س)` : ''}
-                  </p>
-                </div>
-              )}
-
-              {editingRateCurrency.code !== 'YER_SANAA' && editingRateCurrency.code !== 'YER_ADEN' && editingRateCurrency.code !== 'USD' && editingRateCurrency.code !== 'EGP' && (
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-slate-300">
-                    {isArabic ? `سعر 1 ${editingRateCurrency.name} بالريال السعودي (SAR):` : `Rate of 1 unit in SAR:`}
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={rateInputVal}
-                    onChange={e => setRateInputVal(e.target.value)}
-                    className="w-full p-4 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black text-lg border border-white/10 focus:border-[#D9B978] outline-none"
-                  />
-                </div>
-              )}
-
-              <div className="flex gap-3 pt-3">
+            footer={
+              <div className="flex gap-3">
                 <button
                   type="button"
                   onClick={() => setEditingRateCurrency(null)}
-                  className="flex-1 py-3 rounded-2xl bg-white/5 hover:bg-white/10 text-slate-300 font-black text-xs transition-all"
+                  className="flex-1 min-h-[46px] py-3 rounded-2xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold text-xs sm:text-sm transition-all"
                 >
                   {t.cancel}
                 </button>
                 <button
                   type="button"
                   onClick={saveRateEditor}
-                  className="flex-1 py-3 rounded-2xl bg-[#D9B978] text-[#0A0D10] font-black text-xs shadow-lg shadow-[#D9B978]/10 active:scale-95 transition-all"
+                  className="flex-1 min-h-[46px] py-3 rounded-2xl bg-[#D9B978] hover:bg-[#E5C98D] text-[#0A0D10] font-black text-xs sm:text-sm shadow-lg shadow-[#D9B978]/10 active:scale-[0.98] transition-all"
                 >
                   {t.save}
                 </button>
               </div>
+            }
+          >
+            <div className="space-y-4">
+              {editingRateCurrency.code === 'YER_SANAA' && (
+                <NumericInput
+                  label={isArabic ? 'كم يساوي 100 ريال سعودي بالريال اليمني (صنعاء)؟' : 'How much is 100 SAR in YER (Sanaa)?'}
+                  value={rateInputVal}
+                  onChange={setRateInputVal}
+                  currencySymbol="ر.ي"
+                  placeholder="14000"
+                  variant="standard"
+                  hint={
+                    isArabic
+                      ? `النتيجة: 100 ر.س = ${parseArabicNumber(rateInputVal).toLocaleString()} ر.ي (1 ر.س = ${(parseArabicNumber(rateInputVal) / 100).toFixed(1)} ر.ي)`
+                      : undefined
+                  }
+                />
+              )}
+
+              {editingRateCurrency.code === 'YER_ADEN' && (
+                <div className="space-y-4">
+                  <NumericInput
+                    label={isArabic ? 'كم يساوي 100 ريال سعودي بالريال اليمني (عدن)؟' : 'How much is 100 SAR in YER (Aden)?'}
+                    value={rateInputVal}
+                    onChange={setRateInputVal}
+                    currencySymbol="ر.ي"
+                    placeholder="41000"
+                    variant="standard"
+                    hint={
+                      isArabic
+                        ? `100 ر.س = ${parseArabicNumber(rateInputVal).toLocaleString()} ر.ي (1 ر.س = ${(parseArabicNumber(rateInputVal) / 100).toFixed(1)} ر.ي)`
+                        : undefined
+                    }
+                  />
+
+                  <div className="pt-2 border-t border-white/[0.06]">
+                    <NumericInput
+                      label={isArabic ? 'وكم يساوي 100 دولار بالريال اليمني (عدن)؟' : 'How much is 100 USD in YER (Aden)?'}
+                      value={rateInputSubVal}
+                      onChange={setRateInputSubVal}
+                      currencySymbol="ر.ي"
+                      placeholder="157600"
+                      variant="standard"
+                      hint={
+                        isArabic
+                          ? `100 $ = ${parseArabicNumber(rateInputSubVal).toLocaleString()} ر.ي (1 $ = ${(parseArabicNumber(rateInputSubVal) / 100).toFixed(1)} ر.ي)`
+                          : undefined
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+
+              {editingRateCurrency.code === 'USD' && (
+                <div className="space-y-4">
+                  <NumericInput
+                    label={isArabic ? 'سعر 1 دولار أمريكي بالريال السعودي (SAR):' : 'Rate of 1 USD in SAR:'}
+                    value={rateInputVal}
+                    onChange={setRateInputVal}
+                    currencySymbol="SAR"
+                    placeholder="3.844"
+                    variant="standard"
+                  />
+
+                  <div className="pt-2 border-t border-white/[0.06]">
+                    <NumericInput
+                      label={isArabic ? 'أو كم يساوي 100 دولار بالريال اليمني عدن؟' : 'Or how much is 100 USD in YER (Aden)?'}
+                      value={rateInputSubVal}
+                      onChange={setRateInputSubVal}
+                      currencySymbol="ر.ي"
+                      placeholder="157600"
+                      variant="standard"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {editingRateCurrency.code === 'EGP' && (
+                <NumericInput
+                  label={isArabic ? 'كم يساوي 100 ريال سعودي بالجنيه المصري؟' : 'How much is 100 SAR in EGP?'}
+                  value={rateInputVal}
+                  onChange={setRateInputVal}
+                  currencySymbol="ج.م"
+                  placeholder="1250"
+                  variant="standard"
+                  hint={
+                    isArabic
+                      ? `100 ر.س = ${parseArabicNumber(rateInputVal).toLocaleString()} ج.م (1 ج.م = ${(100 / (parseArabicNumber(rateInputVal) || 1250)).toFixed(3)} ر.س)`
+                      : undefined
+                  }
+                />
+              )}
+
+              {editingRateCurrency.code !== 'YER_SANAA' && editingRateCurrency.code !== 'YER_ADEN' && editingRateCurrency.code !== 'USD' && editingRateCurrency.code !== 'EGP' && (
+                <NumericInput
+                  label={isArabic ? `سعر 1 ${editingRateCurrency.name} بالريال السعودي (SAR):` : `Rate of 1 unit in SAR:`}
+                  value={rateInputVal}
+                  onChange={setRateInputVal}
+                  currencySymbol="SAR"
+                  placeholder="1.00"
+                  variant="standard"
+                />
+              )}
             </div>
           </Modal>
         )}
@@ -1350,22 +1332,23 @@ export default function Settings({
         {showCurrencyModal && (
           <Modal title={t.addCurrency} onClose={() => setShowCurrencyModal(false)}>
             <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-300">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#B8C1CC] block">
                   {isArabic ? 'رمز العملة (مثال: TRY, CAD, QAR, KWD)' : 'Currency Code'}
                 </label>
                 <input
                   type="text"
                   maxLength={10}
+                  dir="ltr"
                   value={newCurrencyData.code}
                   onChange={e => setNewCurrencyData({ ...newCurrencyData, code: e.target.value.toUpperCase() })}
                   placeholder="TRY"
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black uppercase border border-white/10 focus:border-[#D9B978] outline-none"
+                  className="thari-input text-sm font-mono uppercase text-left"
                 />
               </div>
 
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-300">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#B8C1CC] block">
                   {isArabic ? 'اسم العملة (مثال: ليرة تركية)' : 'Currency Name'}
                 </label>
                 <input
@@ -1373,12 +1356,12 @@ export default function Settings({
                   value={newCurrencyData.name}
                   onChange={e => setNewCurrencyData({ ...newCurrencyData, name: e.target.value })}
                   placeholder={isArabic ? 'ليرة تركية' : 'Turkish Lira'}
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black border border-white/10 focus:border-[#D9B978] outline-none"
+                  className="thari-input text-sm"
                 />
               </div>
 
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-300">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#B8C1CC] block">
                   {isArabic ? 'رمز العرض (مثال: ₺ أو TL)' : 'Symbol'}
                 </label>
                 <input
@@ -1387,23 +1370,18 @@ export default function Settings({
                   value={newCurrencyData.symbol}
                   onChange={e => setNewCurrencyData({ ...newCurrencyData, symbol: e.target.value })}
                   placeholder="₺"
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black border border-white/10 focus:border-[#D9B978] outline-none"
+                  className="thari-input text-sm"
                 />
               </div>
 
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-300">
-                  {isArabic ? 'سعر الصرف مقابل 1 ريال سعودي (SAR)' : 'Exchange Rate in SAR'}
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={newCurrencyData.rate}
-                  onChange={e => setNewCurrencyData({ ...newCurrencyData, rate: e.target.value })}
-                  placeholder="0.10"
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black border border-white/10 focus:border-[#D9B978] outline-none"
-                />
-              </div>
+              <NumericInput
+                label={isArabic ? 'سعر الصرف مقابل 1 ريال سعودي (SAR)' : 'Exchange Rate in SAR'}
+                value={newCurrencyData.rate}
+                onChange={v => setNewCurrencyData({ ...newCurrencyData, rate: v })}
+                currencySymbol="SAR"
+                placeholder="0.10"
+                variant="standard"
+              />
 
               <div className="flex gap-3 pt-3">
                 <button
@@ -1674,105 +1652,81 @@ export default function Settings({
                     <label className="text-[11px] font-black text-slate-300 flex items-center gap-1.5">
                       🇾🇪 {localLanguage === 'en' ? '100 SAR in YER (Sanaa):' : 'كم يساوي 100 ريال سعودي بالريال اليمني (صنعاء)؟'}
                     </label>
-                    <span className="text-[10px] font-bold text-emerald-400">
-                      {localLanguage === 'en' 
-                        ? `1 SAR = ${((parseFloat(manualYerSanaa100) || 0) / 100).toFixed(1)} YER` 
-                        : `1 ر.س = ${((parseFloat(manualYerSanaa100) || 0) / 100).toFixed(1)} ر.ي`}
+                    <span className="text-[11px] font-bold text-emerald-400 font-numeric" dir="ltr">
+                      {localLanguage === 'en'
+                        ? `1 SAR = ${(parseArabicNumber(manualYerSanaa100) / 100).toFixed(1)} YER`
+                        : `1 ر.س = ${(parseArabicNumber(manualYerSanaa100) / 100).toFixed(1)} ر.ي`}
                     </span>
                   </div>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={manualYerSanaa100}
-                      onChange={e => setManualYerSanaa100(e.target.value)}
-                      placeholder="14000"
-                      className="w-full p-3.5 rounded-xl bg-[#11161C] text-[#F4F1EA] font-black text-base border border-white/10 focus:border-[#D9B978] outline-none text-start"
-                    />
-                    <span className="absolute end-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">
-                      {localLanguage === 'en' ? 'YER Sanaa' : 'ريال يمني'}
-                    </span>
-                  </div>
+                  <NumericInput
+                    value={manualYerSanaa100}
+                    onChange={setManualYerSanaa100}
+                    currencySymbol={localLanguage === 'en' ? 'YER' : 'ر.ي'}
+                    placeholder="14000"
+                    variant="standard"
+                  />
                 </div>
 
                 <div className="bg-[#0A0D10] p-3.5 sm:p-4 rounded-2xl border border-white/5 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <label className="text-[11px] font-black text-slate-300 flex items-center gap-1.5">
+                  <div className="flex justify-between items-center gap-2">
+                    <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                       🇾🇪 {localLanguage === 'en' ? '100 SAR in YER (Aden):' : 'كم يساوي 100 ريال سعودي بالريال اليمني (عدن)؟'}
                     </label>
-                    <span className="text-[10px] font-bold text-emerald-400">
-                      {localLanguage === 'en' 
-                        ? `1 SAR = ${((parseFloat(manualYerAden100) || 0) / 100).toFixed(1)} YER` 
-                        : `1 ر.س = ${((parseFloat(manualYerAden100) || 0) / 100).toFixed(1)} ر.ي`}
+                    <span className="text-[11px] font-bold text-emerald-400 font-numeric" dir="ltr">
+                      {localLanguage === 'en'
+                        ? `1 SAR = ${(parseArabicNumber(manualYerAden100) / 100).toFixed(1)} YER`
+                        : `1 ر.س = ${(parseArabicNumber(manualYerAden100) / 100).toFixed(1)} ر.ي`}
                     </span>
                   </div>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={manualYerAden100}
-                      onChange={e => setManualYerAden100(e.target.value)}
-                      placeholder="41000"
-                      className="w-full p-3.5 rounded-xl bg-[#11161C] text-[#F4F1EA] font-black text-base border border-white/10 focus:border-[#D9B978] outline-none text-start"
-                    />
-                    <span className="absolute end-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">
-                      {localLanguage === 'en' ? 'YER Aden' : 'ريال يمني'}
-                    </span>
-                  </div>
+                  <NumericInput
+                    value={manualYerAden100}
+                    onChange={setManualYerAden100}
+                    currencySymbol={localLanguage === 'en' ? 'YER' : 'ر.ي'}
+                    placeholder="41000"
+                    variant="standard"
+                  />
                 </div>
 
                 <div className="bg-[#0A0D10] p-3.5 sm:p-4 rounded-2xl border border-white/5 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <label className="text-[11px] font-black text-slate-300 flex items-center gap-1.5">
+                  <div className="flex justify-between items-center gap-2">
+                    <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                       💵 {localLanguage === 'en' ? '100 USD in YER (Aden):' : 'كم يساوي 100 دولار أمريكي بالريال اليمني (عدن)؟'}
                     </label>
-                    <span className="text-[10px] font-bold text-amber-400">
-                      {localLanguage === 'en' 
-                        ? `1 USD = ${((parseFloat(manualUsdInAden100) || 0) / 100).toFixed(1)} YER` 
-                        : `1 دولار = ${((parseFloat(manualUsdInAden100) || 0) / 100).toFixed(1)} ر.ي`}
+                    <span className="text-[11px] font-bold text-amber-400 font-numeric" dir="ltr">
+                      {localLanguage === 'en'
+                        ? `1 USD = ${(parseArabicNumber(manualUsdInAden100) / 100).toFixed(1)} YER`
+                        : `1 دولار = ${(parseArabicNumber(manualUsdInAden100) / 100).toFixed(1)} ر.ي`}
                     </span>
                   </div>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={manualUsdInAden100}
-                      onChange={e => setManualUsdInAden100(e.target.value)}
-                      placeholder="157600"
-                      className="w-full p-3.5 rounded-xl bg-[#11161C] text-[#F4F1EA] font-black text-base border border-white/10 focus:border-[#D9B978] outline-none text-start"
-                    />
-                    <span className="absolute end-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">
-                      {localLanguage === 'en' ? 'YER Aden' : 'ريال يمني'}
-                    </span>
-                  </div>
+                  <NumericInput
+                    value={manualUsdInAden100}
+                    onChange={setManualUsdInAden100}
+                    currencySymbol={localLanguage === 'en' ? 'YER' : 'ر.ي'}
+                    placeholder="157600"
+                    variant="standard"
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5 space-y-2">
-                    <label className="text-[10px] font-black text-slate-300 block">
-                      🇪🇬 {localLanguage === 'en' ? '100 SAR in Egyptian Pound:' : '100 ريال سعودي بالجنيه المصري:'}
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <NumericInput
+                      label={`🇪🇬 ${localLanguage === 'en' ? '100 SAR in Egyptian Pound:' : '100 ريال سعودي بالجنيه المصري:'}`}
                       value={manualEgp100}
-                      onChange={e => setManualEgp100(e.target.value)}
+                      onChange={setManualEgp100}
+                      currencySymbol="ج.م"
                       placeholder="1250"
-                      className="w-full p-3 rounded-xl bg-[#11161C] text-[#F4F1EA] font-black text-sm border border-white/10 focus:border-[#D9B978] outline-none text-start"
+                      variant="standard"
                     />
                   </div>
 
                   <div className="bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5 space-y-2">
-                    <label className="text-[10px] font-black text-slate-300 block">
-                      🇺🇸 {localLanguage === 'en' ? '1 USD rate in SAR:' : 'سعر 1 دولار بالريال السعودي:'}
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <NumericInput
+                      label={`🇺🇸 ${localLanguage === 'en' ? '1 USD rate in SAR:' : 'سعر 1 دولار بالريال السعودي:'}`}
                       value={manualUsdInSar}
-                      onChange={e => setManualUsdInSar(e.target.value)}
+                      onChange={setManualUsdInSar}
+                      currencySymbol="SAR"
                       placeholder="3.844"
-                      className="w-full p-3 rounded-xl bg-[#11161C] text-[#F4F1EA] font-black text-sm border border-white/10 focus:border-[#D9B978] outline-none text-start"
+                      variant="standard"
                     />
                   </div>
                 </div>
@@ -1904,21 +1858,25 @@ export default function Settings({
                     </button>
                     {isSecurityEnabled && (
                         <div className="space-y-2">
-                          <input 
-                              type="text" 
+                          <input
+                              type="text"
                               inputMode="numeric"
-                              value={localPin} 
+                              pattern="[0-9]*"
+                              dir="ltr"
+                              autoComplete="one-time-code"
+                              spellCheck={false}
+                              enterKeyHint="done"
+                              value={localPin}
                               onChange={e => {
-                                const sanitized = sanitizeNumericInput(e.target.value, false);
-                                const val = sanitized.replace(/\D/g, '').slice(0, 4);
+                                const val = sanitizeNumericInput(e.target.value, false, false).replace(/\D/g, '').slice(0, 4);
                                 setLocalPin(val);
                                 if (val.length === 4) {
                                   onUpdateSettings({ pin: val });
                                   showToast(t.pinSavedSuccess);
                                 }
-                              }} 
-                              className="w-full p-4 rounded-xl bg-[#0A0D10] text-[#F4F1EA] font-black text-center text-2xl tracking-[0.5em] border border-white/10 focus:border-[#D9B978] focus:outline-none" 
-                              placeholder="****" 
+                              }}
+                              className="w-full min-h-[54px] p-4 rounded-2xl bg-[#0A0D10] text-[#F4F1EA] font-black font-numeric text-center text-2xl tracking-[0.5em] border border-white/10 focus:border-[#D9B978] focus:ring-2 focus:ring-[#D9B978]/15 focus:outline-none"
+                              placeholder="••••"
                               maxLength={4}
                           />
                           <p className="text-[10px] text-slate-400 text-center font-bold">{t.enterPinHint}</p>

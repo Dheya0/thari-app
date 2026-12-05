@@ -73,19 +73,19 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 overflow-y-auto no-print"
+      className="thari-modal-backdrop fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/85 no-print"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 8 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.16, ease: 'easeOut' }}
-        className="w-full max-w-lg bg-[#11161C] border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85dvh]"
+        initial={{ opacity: 0, y: 24 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.18, ease: 'easeOut' }}
+        className="thari-modal-sheet w-full max-w-lg bg-[#11161C] border border-white/10 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col"
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between bg-black/30">
+        <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between bg-black/30 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-[#D9B978]/15 border border-[#D9B978]/30 flex items-center justify-center text-[#D9B978]">
               <Bell size={20} />
@@ -116,7 +116,7 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
         </div>
 
         {/* Content list */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 custom-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3 custom-scrollbar overscroll-contain">
           {alerts.length === 0 ? (
             <div className="py-12 text-center space-y-3">
               <div className="w-14 h-14 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mx-auto">
@@ -228,7 +228,7 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3.5 border-t border-white/10 bg-black/40 text-center">
+        <div className="thari-modal-footer p-3.5 border-t border-white/10 bg-black/40 text-center shrink-0">
           <p className="text-[10px] text-slate-400">
             تطبيق ثـري المالي • التنبيهات تعمل آلياً وفق القواعد المحاسبية المحفوظة محلياً على جهازك
           </p>

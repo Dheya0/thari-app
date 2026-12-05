@@ -492,7 +492,7 @@ const App: React.FC = () => {
     };
   }, []);
 
-  // Unified Viewport, Safe Keyboard & Native Keyboard Controller (single rAF-throttled listener)
+  // Unified Viewport, Safe Keyboard & Native Keyboard Controller
   const isKeyboardOpenRef = useRef(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
@@ -501,43 +501,106 @@ const App: React.FC = () => {
     let hideSub: any = null;
     let rafId = 0;
     let focusOutTimer = 0;
+    let scrollTimers: number[] = [];
     let lastKb = -1;
+    let lastVvHeight = -1;
+    let nativeKeyboardHeight = 0;
+
+    const clearScrollTimers = () => {
+      scrollTimers.forEach((id) => window.clearTimeout(id));
+      scrollTimers = [];
+    };
+
+    const emitKeyboardState = (open: boolean, height: number) => {
+      if (isKeyboardOpenRef.current !== open) {
+        isKeyboardOpenRef.current = open;
+        setIsKeyboardVisible(open);
+      }
+      window.dispatchEvent(new CustomEvent('thari-keyboard-state', { detail: { open, height } }));
+    };
+
+    const ensureFocusedFieldVisible = (targetEl?: HTMLElement | null) => {
+      const el = (targetEl || document.activeElement) as HTMLElement | null;
+      if (!el) return;
+      const tag = el.tagName?.toLowerCase();
+      if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') return;
+
+      const scrollIntoVisibleArea = () => {
+        if (document.activeElement !== el) return;
+        const rect = el.getBoundingClientRect();
+        const visibleHeight = window.visualViewport?.height || Math.max(240, window.innerHeight - nativeKeyboardHeight);
+        // If input is clipped by top header or covered by keyboard/sticky footer, center it smoothly
+        if (rect.bottom > visibleHeight - 36 || rect.top < 64) {
+          try {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+          } catch {
+            el.scrollIntoView(false);
+          }
+        }
+      };
+
+      clearScrollTimers();
+      scrollTimers.push(window.setTimeout(scrollIntoVisibleArea, 120));
+      scrollTimers.push(window.setTimeout(scrollIntoVisibleArea, 340));
+    };
+
+    const setViewportCssVars = (kbHeight: number, vvHeight: number, active: boolean) => {
+      const safeKb = Math.max(0, Math.round(kbHeight));
+      const safeVv = Math.max(240, Math.round(vvHeight));
+      if (safeKb !== lastKb) {
+        lastKb = safeKb;
+        document.documentElement.style.setProperty('--keyboard-inset', `${safeKb}px`);
+        document.documentElement.style.setProperty('--keyboard-active', active ? '1' : '0');
+      }
+      if (safeVv !== lastVvHeight) {
+        lastVvHeight = safeVv;
+        document.documentElement.style.setProperty('--visual-viewport-height', `${safeVv}px`);
+      }
+    };
 
     if (NativeKeyboard.isAvailable()) {
       NativeKeyboard.setStyle('DARK').catch(() => {});
       NativeKeyboard.setResizeMode('body').catch(() => {});
-      NativeKeyboard.setAccessoryBarVisible(false).catch(() => {});
+      // Keep iOS accessory bar visible so users always have a Done button on numeric/decimal keypads
+      NativeKeyboard.setAccessoryBarVisible(true).catch(() => {});
 
       NativeKeyboard.addListener('keyboardWillShow', (info) => {
-        isKeyboardOpenRef.current = true;
-        setIsKeyboardVisible(true);
         const kh = info?.keyboardHeight || 280;
-        document.documentElement.style.setProperty('--keyboard-inset', `${kh}px`);
-        document.documentElement.style.setProperty('--keyboard-active', '1');
+        nativeKeyboardHeight = kh;
+        const vv = window.visualViewport?.height;
+        // On Capacitor body-resize mode, innerHeight may already shrink; pick the smaller safe height
+        const effectiveVv = vv ? Math.min(vv, Math.max(240, window.innerHeight)) : Math.max(240, window.innerHeight - kh);
+        // Only apply bottom inset if the layout viewport did not already shrink by keyboardHeight
+        const layoutDiff = window.visualViewport ? Math.max(0, window.innerHeight - window.visualViewport.height) : kh;
+        const effectiveInset = layoutDiff > 60 ? layoutDiff : (window.innerHeight > effectiveVv + 60 ? kh : 0);
+        setViewportCssVars(effectiveInset, effectiveVv, true);
+        emitKeyboardState(true, kh);
+        ensureFocusedFieldVisible();
       }).then(s => { showSub = s; }).catch(() => {});
 
       NativeKeyboard.addListener('keyboardWillHide', () => {
-        isKeyboardOpenRef.current = false;
-        setIsKeyboardVisible(false);
-        document.documentElement.style.setProperty('--keyboard-inset', '0px');
-        document.documentElement.style.setProperty('--keyboard-active', '0');
+        nativeKeyboardHeight = 0;
+        const vvHeight = window.visualViewport?.height || window.innerHeight;
+        setViewportCssVars(0, vvHeight, false);
+        emitKeyboardState(false, 0);
       }).then(s => { hideSub = s; }).catch(() => {});
     }
 
     const applyViewportMetrics = () => {
       rafId = 0;
       if (window.visualViewport) {
-        const diff = Math.max(0, Math.round(window.innerHeight - window.visualViewport.height));
-        const active = diff > 130;
-        if (diff !== lastKb) {
-          lastKb = diff;
-          document.documentElement.style.setProperty('--keyboard-inset', `${diff}px`);
-          document.documentElement.style.setProperty('--keyboard-active', active ? '1' : '0');
+        const vvHeight = Math.round(window.visualViewport.height);
+        const offsetTop = Math.round(window.visualViewport.offsetTop || 0);
+        const diff = Math.max(0, Math.round(window.innerHeight - vvHeight - offsetTop));
+        const active = diff > 120 || nativeKeyboardHeight > 0;
+        const inset = diff > 60 ? diff : 0;
+        setViewportCssVars(inset, vvHeight, active);
+        emitKeyboardState(active, active ? (inset || nativeKeyboardHeight) : 0);
+        if (active) {
+          ensureFocusedFieldVisible();
         }
-        if (isKeyboardOpenRef.current !== active) {
-          isKeyboardOpenRef.current = active;
-          setIsKeyboardVisible(active);
-        }
+      } else {
+        setViewportCssVars(0, window.innerHeight, nativeKeyboardHeight > 0);
       }
     };
 
@@ -550,21 +613,21 @@ const App: React.FC = () => {
     applyViewportMetrics();
     window.addEventListener('resize', scheduleViewportUpdate, { passive: true });
     window.visualViewport?.addEventListener('resize', scheduleViewportUpdate, { passive: true });
+    window.visualViewport?.addEventListener('scroll', scheduleViewportUpdate, { passive: true });
 
-    // Only apply focusin/focusout keyboard fallback on touch/coarse-pointer devices
     const isTouchDevice = typeof window !== 'undefined' && (
       isNativeCapacitorEnvironment() ||
       window.matchMedia?.('(pointer: coarse)').matches
     );
 
     const handleFocusIn = (e: FocusEvent) => {
-      if (!isTouchDevice) return;
-      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-        window.clearTimeout(focusOutTimer);
-        if (!isKeyboardOpenRef.current) {
-          isKeyboardOpenRef.current = true;
-          setIsKeyboardVisible(true);
+        if (isTouchDevice) {
+          window.clearTimeout(focusOutTimer);
+          emitKeyboardState(true, lastKb > 0 ? lastKb : nativeKeyboardHeight);
+          ensureFocusedFieldVisible(target);
         }
       }
     };
@@ -575,26 +638,30 @@ const App: React.FC = () => {
       focusOutTimer = window.setTimeout(() => {
         const activeTag = document.activeElement?.tagName?.toLowerCase();
         if (activeTag !== 'input' && activeTag !== 'textarea' && activeTag !== 'select') {
-          isKeyboardOpenRef.current = false;
-          setIsKeyboardVisible(false);
+          nativeKeyboardHeight = 0;
+          const vvHeight = window.visualViewport?.height || window.innerHeight;
+          setViewportCssVars(0, vvHeight, false);
+          emitKeyboardState(false, 0);
         }
-      }, 140);
+      }, 150);
     };
 
+    window.addEventListener('focusin', handleFocusIn, { passive: true });
     if (isTouchDevice) {
-      window.addEventListener('focusin', handleFocusIn, { passive: true });
       window.addEventListener('focusout', handleFocusOut, { passive: true });
     }
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       window.clearTimeout(focusOutTimer);
+      clearScrollTimers();
       if (showSub?.remove) showSub.remove();
       if (hideSub?.remove) hideSub.remove();
       window.removeEventListener('resize', scheduleViewportUpdate);
       window.visualViewport?.removeEventListener('resize', scheduleViewportUpdate);
+      window.visualViewport?.removeEventListener('scroll', scheduleViewportUpdate);
+      window.removeEventListener('focusin', handleFocusIn);
       if (isTouchDevice) {
-        window.removeEventListener('focusin', handleFocusIn);
         window.removeEventListener('focusout', handleFocusOut);
       }
     };

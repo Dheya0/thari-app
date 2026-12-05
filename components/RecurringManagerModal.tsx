@@ -9,6 +9,8 @@ import { RecurringRule, Wallet, Category, Currency } from '../types';
 import { formatLocalDateOnly, parseArabicNumber, formatFinancialNumber, sanitizeNumericInput } from '../utils/formatters';
 import { useBackNavigation } from '../utils/backNavigation';
 import { NativeHaptics } from '../services/nativeServices';
+import { FormModalShell } from './ui/FormModalShell';
+import { NumericInput } from './ui/NumericInput';
 
 interface RecurringManagerModalProps {
   isOpen: boolean;
@@ -166,243 +168,235 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({
     return t.frequencies[freq as keyof typeof t.frequencies] || freq;
   };
 
+  const selectedWalletObj = wallets.find(w => w.id === walletId);
+  const selectedWalletCurrencySymbol =
+    currencies.find(c => c.code === selectedWalletObj?.currencyCode)?.symbol ||
+    selectedWalletObj?.currencyCode ||
+    '';
+
+  const headerControls = (
+    <div className="flex items-center justify-between gap-2 pt-1">
+      <div className="text-xs text-[#8C98A6]">
+        {t.totalRules} <span className="font-bold text-[#D9B978] font-numeric">{rules.length}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            NativeHaptics.impact('LIGHT').catch(() => {});
+            onTriggerCatchup();
+          }}
+          className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold bg-[#1A212B] hover:bg-[#232C39] text-slate-200 border border-white/[0.08] transition-colors flex items-center gap-1.5"
+          title={t.catchupTooltip}
+        >
+          <Clock size={14} />
+          <span>{t.catchupBtn}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            NativeHaptics.impact('LIGHT').catch(() => {});
+            setIsAdding(!isAdding);
+          }}
+          className="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-black bg-[#D9B978] hover:bg-[#E5C98D] text-[#0A0D10] transition-colors flex items-center gap-1.5 shadow-sm"
+        >
+          <Plus size={14} />
+          <span>{isAdding ? t.cancel : t.addRuleBtn}</span>
+        </button>
+      </div>
+    </div>
+  );
+
   const content = (
-    <div 
-      dir={isRTL ? 'rtl' : 'ltr'}
-      className="fixed inset-0 z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-y-auto overscroll-contain no-print"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          if (isAdding) setIsAdding(false);
-          else onClose();
-        }
+    <FormModalShell
+      isOpen={isOpen}
+      onClose={() => {
+        if (isAdding) setIsAdding(false);
+        else onClose();
       }}
+      title={isAdding ? t.newRuleHeader : t.title}
+      subtitle={
+        isAdding
+          ? language === 'ar'
+            ? 'اضغط رجوع للعودة إلى قائمة القواعد'
+            : 'Press back to return to rules list'
+          : t.subtitle
+      }
+      icon={
+        <div className="flex items-center gap-2">
+          {isAdding && (
+            <button
+              type="button"
+              onClick={() => setIsAdding(false)}
+              className="w-9 h-9 rounded-xl bg-[#1A212B] text-[#D9B978] hover:bg-[#232C39] active:scale-95 transition-all border border-[#D9B978]/25 flex items-center justify-center"
+              aria-label={language === 'ar' ? 'الرجوع للقائمة' : 'Back to list'}
+            >
+              {isRTL ? <ArrowRight size={17} /> : <ArrowUpRight size={17} className="rotate-180" />}
+            </button>
+          )}
+          <div className="w-9 h-9 rounded-xl bg-[#D9B978]/15 text-[#D9B978] border border-[#D9B978]/25 flex items-center justify-center">
+            <Repeat size={19} />
+          </div>
+        </div>
+      }
+      headerExtra={headerControls}
+      size="xl"
+      zIndexClass="z-[99999]"
+      language={language}
+      footer={
+        isAdding ? (
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsAdding(false)}
+              className="min-h-[46px] px-4 text-xs font-bold text-slate-300 hover:text-white rounded-2xl bg-[#1A212B] border border-white/[0.08] transition-colors"
+            >
+              {t.cancel}
+            </button>
+            <button
+              type="submit"
+              form="thari-recurring-form"
+              className="flex-1 min-h-[46px] px-4 text-sm font-black bg-[#D9B978] hover:bg-[#E5C98D] text-[#0A0D10] rounded-2xl transition-colors shadow-md"
+            >
+              {t.saveRuleBtn}
+            </button>
+          </div>
+        ) : undefined
+      }
     >
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 15 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-2xl my-auto max-h-[90dvh] sm:max-h-[85dvh] flex flex-col shadow-2xl overflow-hidden text-start"
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-950/50">
-          <div className="flex items-center gap-3">
-            {isAdding && (
-              <button
-                type="button"
-                onClick={() => setIsAdding(false)}
-                className="p-2.5 rounded-2xl bg-slate-800 text-amber-400 hover:bg-slate-700 active:scale-90 transition-all border border-amber-500/20 flex items-center justify-center"
-                aria-label={language === 'ar' ? 'الرجوع للقائمة' : 'Back to list'}
-                title={language === 'ar' ? 'الرجوع للقائمة' : 'Back to list'}
-              >
-                {isRTL ? <ArrowRight size={18} /> : <ArrowUpRight size={18} className="rotate-180" />}
-              </button>
-            )}
-            <div className="p-2.5 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-              <Repeat size={22} />
-            </div>
-            <div>
-              <h2 className="text-lg font-black text-white">{isAdding ? t.newRuleHeader : t.title}</h2>
-              <p className="text-xs text-slate-400">{isAdding ? (language === 'ar' ? 'اضغط رجوع للعودة إلى قائمة القواعد' : 'Press back to return to rules list') : t.subtitle}</p>
-            </div>
-          </div>
-          <button
-            onClick={() => {
-              if (isAdding) {
-                setIsAdding(false);
-              } else {
-                onClose();
-              }
-            }}
-            className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800/60 transition-colors"
-            aria-label={t.cancel || 'إغلاق'}
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* Action Controls */}
-        <div className="px-5 py-3 bg-slate-950/30 border-b border-slate-800/60 flex items-center justify-between gap-2">
-          <div className="text-xs text-slate-400">
-            {t.totalRules} <span className="font-bold text-amber-400">{rules.length}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                NativeHaptics.impact('LIGHT').catch(() => {});
-                onTriggerCatchup();
-              }}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors flex items-center gap-1.5"
-              title={t.catchupTooltip}
+      <div dir={isRTL ? 'rtl' : 'ltr'} className="space-y-4">
+        {/* Add Form */}
+        <AnimatePresence>
+          {isAdding && (
+            <motion.form
+              id="thari-recurring-form"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              onSubmit={handleSubmitNew}
+              className="bg-[#0B0F14] border border-[#D9B978]/25 p-4 rounded-2xl space-y-3.5 overflow-hidden"
             >
-              <Clock size={14} />
-              <span>{t.catchupBtn}</span>
-            </button>
-            <button
-              onClick={() => {
-                NativeHaptics.impact('LIGHT').catch(() => {});
-                setIsAdding(!isAdding);
-              }}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors flex items-center gap-1.5 shadow-sm"
-            >
-              <Plus size={14} />
-              <span>{isAdding ? t.cancel : t.addRuleBtn}</span>
-            </button>
-          </div>
-        </div>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setType('expense')}
+                  className={`min-h-[42px] py-2 text-xs font-bold rounded-xl border transition-all ${
+                    type === 'expense'
+                      ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
+                      : 'bg-[#11161C] border-white/[0.08] text-slate-400'
+                  }`}
+                >
+                  {t.expense}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setType('income')}
+                  className={`min-h-[42px] py-2 text-xs font-bold rounded-xl border transition-all ${
+                    type === 'income'
+                      ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                      : 'bg-[#11161C] border-white/[0.08] text-slate-400'
+                  }`}
+                >
+                  {t.income}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setType('transfer')}
+                  className={`min-h-[42px] py-2 text-xs font-bold rounded-xl border transition-all ${
+                    type === 'transfer'
+                      ? 'bg-[#759BC8]/20 border-[#759BC8]/50 text-[#759BC8]'
+                      : 'bg-[#11161C] border-white/[0.08] text-slate-400'
+                  }`}
+                >
+                  {t.transfer}
+                </button>
+              </div>
 
-        {/* Content Body */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar">
-          {/* Add Form */}
-          <AnimatePresence>
-            {isAdding && (
-              <motion.form
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                onSubmit={handleSubmitNew}
-                className="bg-slate-950/60 border border-amber-500/30 p-4 rounded-2xl space-y-3 overflow-hidden mb-4"
-              >
-                <div className="text-xs font-bold text-amber-400 uppercase tracking-wider">{t.newRuleHeader}</div>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setType('expense')}
-                    className={`py-2 text-xs font-bold rounded-xl border transition-all ${
-                      type === 'expense'
-                        ? 'bg-rose-500/20 border-rose-500/50 text-rose-400'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
-                    }`}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#B8C1CC] block">{t.descriptionLabel}</label>
+                  <input
+                    type="text"
+                    enterKeyHint="next"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder={t.descriptionPlaceholder}
+                    className="thari-input text-sm"
+                    required
+                  />
+                </div>
+                <NumericInput
+                  label={t.amountLabel}
+                  value={amount}
+                  onChange={setAmount}
+                  currencySymbol={selectedWalletCurrencySymbol}
+                  placeholder="0.00"
+                  required
+                  variant="standard"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#B8C1CC] block">{t.frequencyLabel}</label>
+                  <select
+                    value={frequency}
+                    onChange={(e: any) => setFrequency(e.target.value)}
+                    className="thari-input text-sm"
                   >
-                    {t.expense}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setType('income')}
-                    className={`py-2 text-xs font-bold rounded-xl border transition-all ${
-                      type === 'income'
-                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    {t.income}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setType('transfer')}
-                    className={`py-2 text-xs font-bold rounded-xl border transition-all ${
-                      type === 'transfer'
-                        ? 'bg-[#759BC8]/20 border-[#759BC8]/50 text-[#759BC8]'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    {t.transfer}
-                  </button>
+                    <option value="daily">{t.frequencies.daily}</option>
+                    <option value="weekly">{t.frequencies.weekly}</option>
+                    <option value="monthly">{t.frequencies.monthly}</option>
+                    <option value="yearly">{t.frequencies.yearly}</option>
+                  </select>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">{t.descriptionLabel}</label>
-                    <input
-                      type="text"
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      placeholder={t.descriptionPlaceholder}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">{t.amountLabel}</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={amount}
-                      onChange={(e) => setAmount(sanitizeNumericInput(e.target.value))}
-                      placeholder="0.00"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 font-numeric"
-                      required
-                    />
-                  </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#B8C1CC] block">
+                    {type === 'transfer' ? t.sourceWalletLabel : t.walletLabel}
+                  </label>
+                  <select
+                    value={walletId}
+                    onChange={(e) => setWalletId(e.target.value)}
+                    className="thari-input text-sm"
+                  >
+                    {wallets.map(w => (
+                      <option key={w.id} value={w.id}>{w.name} ({w.currencyCode})</option>
+                    ))}
+                  </select>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">{t.frequencyLabel}</label>
+                {type === 'transfer' ? (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-[#B8C1CC] block">{t.destWalletLabel}</label>
                     <select
-                      value={frequency}
-                      onChange={(e: any) => setFrequency(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                      value={destinationWalletId}
+                      onChange={(e) => setDestinationWalletId(e.target.value)}
+                      className="thari-input text-sm"
                     >
-                      <option value="daily">{t.frequencies.daily}</option>
-                      <option value="weekly">{t.frequencies.weekly}</option>
-                      <option value="monthly">{t.frequencies.monthly}</option>
-                      <option value="yearly">{t.frequencies.yearly}</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">
-                      {type === 'transfer' ? t.sourceWalletLabel : t.walletLabel}
-                    </label>
-                    <select
-                      value={walletId}
-                      onChange={(e) => setWalletId(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
-                    >
-                      {wallets.map(w => (
+                      {wallets.filter(w => w.id !== walletId).map(w => (
                         <option key={w.id} value={w.id}>{w.name} ({w.currencyCode})</option>
                       ))}
                     </select>
                   </div>
-
-                  {type === 'transfer' ? (
-                    <div>
-                      <label className="text-[11px] text-slate-400 block mb-1">{t.destWalletLabel}</label>
-                      <select
-                        value={destinationWalletId}
-                        onChange={(e) => setDestinationWalletId(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
-                      >
-                        {wallets.filter(w => w.id !== walletId).map(w => (
-                          <option key={w.id} value={w.id}>{w.name} ({w.currencyCode})</option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (
-                    <div>
-                      <label className="text-[11px] text-slate-400 block mb-1">{t.categoryLabel}</label>
-                      <select
-                        value={categoryId}
-                        onChange={(e) => setCategoryId(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
-                      >
-                        {categories.filter(c => c.type === (type === 'income' ? 'income' : 'expense')).map(c => (
-                          <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsAdding(false)}
-                    className="px-3 py-1.5 text-xs text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors"
-                  >
-                    {t.cancel}
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl transition-colors"
-                  >
-                    {t.saveRuleBtn}
-                  </button>
-                </div>
-              </motion.form>
-            )}
-          </AnimatePresence>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-[#B8C1CC] block">{t.categoryLabel}</label>
+                    <select
+                      value={categoryId}
+                      onChange={(e) => setCategoryId(e.target.value)}
+                      className="thari-input text-sm"
+                    >
+                      {categories.filter(c => c.type === (type === 'income' ? 'income' : 'expense')).map(c => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
 
           {/* Rules List */}
           {rules.length === 0 ? (
@@ -500,9 +494,8 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({
               })}
             </div>
           )}
-        </div>
-      </motion.div>
-    </div>
+      </div>
+    </FormModalShell>
   );
 
   return typeof document !== 'undefined' ? createPortal(content, document.body) : content;

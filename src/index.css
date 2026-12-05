@@ -13,6 +13,7 @@
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
   --app-height: 100vh;
+  --visual-viewport-height: 100vh;
   --keyboard-inset: 0px;
   --keyboard-active: 0;
 }
@@ -20,6 +21,7 @@
 @supports (height: 100dvh) {
   :root {
     --app-height: 100dvh;
+    --visual-viewport-height: 100dvh;
   }
 }
 
@@ -112,6 +114,64 @@ input[type="number"] {
   font-family: 'Plus Jakarta Sans', 'Readex Pro', -apple-system, sans-serif;
   font-feature-settings: "tnum" 1, "cv01" 1, "cv02" 1;
   font-variant-numeric: tabular-nums;
+}
+
+/* Keyboard-aware modal backdrop: anchors above soft keyboard on iOS, Android & Mobile Web */
+.thari-modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: var(--keyboard-inset, 0px);
+  transition: bottom 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Responsive modal sheet sizing: adapts seamlessly to visible viewport height above keyboard */
+.thari-modal-sheet {
+  max-height: calc(var(--visual-viewport-height, 100dvh) - max(var(--sat, 0px), 12px) - 8px);
+}
+
+@media (min-width: 640px) {
+  .thari-modal-sheet {
+    max-height: min(calc(var(--visual-viewport-height, 100dvh) - 32px), 840px);
+  }
+}
+
+/* Smart sticky modal footer: collapses home-indicator safe-area padding while keyboard is active */
+.thari-modal-footer {
+  padding-bottom: calc(12px + (1 - var(--keyboard-active, 0)) * var(--sab, 0px));
+}
+
+/* Consistent touch-ready form input baseline */
+.thari-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background-color: #0D1117;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #F4F1EA;
+  font-weight: 600;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.thari-input::placeholder {
+  color: #6B7785;
+  font-weight: 500;
+}
+
+.thari-input:focus {
+  border-color: rgba(217, 185, 120, 0.7);
+  box-shadow: 0 0 0 3px rgba(217, 185, 120, 0.14);
+  background-color: #0A0E13;
+}
+
+/* Scroll margin so scrollIntoView always keeps focused fields cleanly above sticky footers & keyboards */
+input,
+textarea,
+select {
+  scroll-margin-top: 24px;
+  scroll-margin-bottom: 96px;
 }
 
 #root {

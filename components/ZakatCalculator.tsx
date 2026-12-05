@@ -1470,32 +1470,32 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
       {/* MODAL: NEW ZAKAT PROFILE */}
       <AnimatePresence>
         {showNewProfileModal && typeof document !== 'undefined' && createPortal(
-          <div 
-            className="fixed inset-0 z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain bg-slate-950/80 backdrop-blur-md"
+          <div
+            className="thari-modal-backdrop z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-md"
             onClick={(e) => { if (e.target === e.currentTarget) setShowNewProfileModal(false); }}
           >
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-[#11161C] border border-white/10 rounded-3xl p-6 space-y-5 shadow-2xl text-start my-auto max-h-[90dvh] sm:max-h-[85dvh] overflow-y-auto overscroll-contain custom-scrollbar pb-6"
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="thari-modal-sheet w-full sm:max-w-md bg-[#11161C] border-t sm:border border-white/10 rounded-t-[26px] sm:rounded-3xl p-5 sm:p-6 space-y-5 shadow-2xl text-start overflow-y-auto overscroll-contain custom-scrollbar thari-modal-footer"
               onClick={e => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
-                <h3 className="text-base font-semibold text-[#F4F1EA]">{t.createNewZakatProfile}</h3>
-                <button onClick={() => setShowNewProfileModal(false)} className="text-slate-400 hover:text-white">
+                <h3 className="text-base font-bold text-[#F4F1EA]">{t.createNewZakatProfile}</h3>
+                <button onClick={() => setShowNewProfileModal(false)} className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-slate-400 hover:text-white">
                   <X size={18} />
                 </button>
               </div>
 
               <div className="space-y-3">
-                <label className="text-xs text-slate-400 block">{t.profileNameExample}</label>
+                <label className="text-xs font-bold text-[#B8C1CC] block">{t.profileNameExample}</label>
                 <input
                   type="text"
                   placeholder={t.profilePlaceholder}
                   value={editingProfileName}
                   onChange={(e) => setEditingProfileName(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/10 focus:border-[#D9B978] rounded-2xl px-4 py-3 text-sm text-[#F4F1EA] outline-none"
+                  className="thari-input text-sm"
                   autoFocus
                 />
                 <p className="text-[11px] text-slate-400 leading-relaxed">
@@ -1503,19 +1503,19 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
                 </p>
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={handleCreateProfile}
                   disabled={!editingProfileName.trim()}
-                  className="flex-1 py-3 rounded-2xl bg-[#D9B978] hover:bg-[#E5C98D] text-[#0A0D10] text-xs font-bold transition-all disabled:opacity-50"
+                  className="flex-1 min-h-[46px] py-3 rounded-2xl bg-[#D9B978] hover:bg-[#E5C98D] text-[#0A0D10] text-sm font-black transition-all disabled:opacity-50"
                 >
                   {t.saveAndActivateProfile}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowNewProfileModal(false)}
-                  className="px-5 py-3 rounded-2xl bg-white/[0.03] text-slate-400 hover:text-white text-xs font-medium"
+                  className="min-h-[46px] px-5 py-3 rounded-2xl bg-white/[0.05] text-slate-300 hover:text-white text-xs font-bold"
                 >
                   {t.cancel}
                 </button>
@@ -1529,55 +1529,58 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
       {/* MODAL: RECORD ZAKAT PAYMENT */}
       <AnimatePresence>
         {showPaymentModal && typeof document !== 'undefined' && createPortal(
-          <div 
-            className="fixed inset-0 z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain bg-slate-950/80 backdrop-blur-md"
+          <div
+            className="thari-modal-backdrop z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-md"
             onClick={(e) => { if (e.target === e.currentTarget) setShowPaymentModal(false); }}
           >
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-[#11161C] border border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl text-start my-auto max-h-[90dvh] sm:max-h-[85dvh] overflow-y-auto overscroll-contain custom-scrollbar pb-6"
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="thari-modal-sheet w-full sm:max-w-md bg-[#11161C] border-t sm:border border-white/10 rounded-t-[26px] sm:rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl text-start overflow-y-auto overscroll-contain custom-scrollbar thari-modal-footer"
               onClick={e => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
-                <h3 className="text-base font-semibold text-[#F4F1EA]">{t.documentZakatPayment}</h3>
-                <button onClick={() => setShowPaymentModal(false)} className="text-slate-400 hover:text-white">
+                <h3 className="text-base font-bold text-[#F4F1EA]">{t.documentZakatPayment}</h3>
+                <button onClick={() => setShowPaymentModal(false)} className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-slate-400 hover:text-white">
                   <X size={18} />
                 </button>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 <div>
-                  <label className="text-xs text-slate-400 block mb-1">{t.zakatPaymentAmount} ({displaySymbol})</label>
+                  <label className="text-xs font-bold text-[#B8C1CC] block mb-1.5">{t.zakatPaymentAmount} ({displaySymbol})</label>
                   <input
                     type="text"
                     inputMode="decimal"
+                    dir="ltr"
+                    autoComplete="off"
+                    spellCheck={false}
                     placeholder="0.00"
                     value={paymentAmount}
                     onChange={(e) => setPaymentAmount(sanitizeNumericInput(e.target.value))}
-                    className="w-full bg-white/[0.04] border border-white/10 focus:border-[#8EB9A7] rounded-2xl px-4 py-2.5 text-sm text-[#F4F1EA] font-numeric outline-none"
+                    className="thari-input text-lg font-extrabold font-numeric tabular-nums text-left"
                     autoFocus
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs text-slate-400 block mb-1">{t.recipientOrEntity}</label>
+                  <label className="text-xs font-bold text-[#B8C1CC] block mb-1.5">{t.recipientOrEntity}</label>
                   <input
                     type="text"
                     placeholder={t.recipientPlaceholder}
                     value={paymentRecipient}
                     onChange={(e) => setPaymentRecipient(e.target.value)}
-                    className="w-full bg-white/[0.04] border border-white/10 focus:border-[#8EB9A7] rounded-2xl px-4 py-2.5 text-sm text-[#F4F1EA] outline-none"
+                    className="thari-input text-sm"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs text-slate-400 block mb-1">{t.walletWithdrawalOptional}</label>
+                  <label className="text-xs font-bold text-[#B8C1CC] block mb-1.5">{t.walletWithdrawalOptional}</label>
                   <select
                     value={paymentWalletId}
                     onChange={(e) => setPaymentWalletId(e.target.value)}
-                    className="w-full bg-slate-800 border border-white/10 focus:border-[#8EB9A7] rounded-2xl px-4 py-2.5 text-sm text-[#F4F1EA] outline-none"
+                    className="thari-input text-sm"
                   >
                     <option value="">{t.noWalletSelected}</option>
                     {wallets.map(w => (
@@ -1587,30 +1590,30 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-xs text-slate-400 block mb-1">{t.additionalNotes}</label>
+                  <label className="text-xs font-bold text-[#B8C1CC] block mb-1.5">{t.additionalNotes}</label>
                   <input
                     type="text"
                     placeholder={t.notesPlaceholder}
                     value={paymentNote}
                     onChange={(e) => setPaymentNote(e.target.value)}
-                    className="w-full bg-white/[0.04] border border-white/10 focus:border-[#8EB9A7] rounded-2xl px-4 py-2.5 text-sm text-[#F4F1EA] outline-none"
+                    className="thari-input text-sm"
                   />
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={handleAddPayment}
                   disabled={!paymentAmount || parseArabicNumber(paymentAmount) <= 0}
-                  className="flex-1 py-3 rounded-2xl bg-[#8EB9A7] hover:bg-[#7da896] text-[#0A0D10] text-xs font-bold transition-all disabled:opacity-50"
+                  className="flex-1 min-h-[46px] py-3 rounded-2xl bg-[#8EB9A7] hover:bg-[#7da896] text-[#0A0D10] text-sm font-black transition-all disabled:opacity-50"
                 >
                   {t.documentPaymentBtn}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowPaymentModal(false)}
-                  className="px-5 py-3 rounded-2xl bg-white/[0.03] text-slate-400 hover:text-white text-xs font-medium"
+                  className="min-h-[46px] px-5 py-3 rounded-2xl bg-white/[0.05] text-slate-300 hover:text-white text-xs font-bold"
                 >
                   {t.cancel}
                 </button>
@@ -1624,20 +1627,20 @@ export const ZakatCalculator: React.FC<ZakatCalculatorProps> = ({
       {/* MODAL: RESET HAWL CONFIRMATION */}
       <AnimatePresence>
         {showHawlResetConfirm && typeof document !== 'undefined' && createPortal(
-          <div 
-            className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-hidden"
+          <div
+            className="thari-modal-backdrop z-[99999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-hidden"
             onClick={(e) => { if (e.target === e.currentTarget) setShowHawlResetConfirm(false); }}
           >
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-[#11161C] border border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl text-start my-auto max-h-[90dvh] sm:max-h-[85dvh] overflow-y-auto custom-scrollbar"
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="thari-modal-sheet w-full max-w-md bg-[#11161C] border border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl text-start overflow-y-auto custom-scrollbar"
               onClick={e => e.stopPropagation()}
             >
               <div className="flex items-center gap-3 text-amber-400 border-b border-white/[0.06] pb-3">
                 <RotateCcw size={20} />
-                <h3 className="text-base font-semibold text-[#F4F1EA]">{t.startNewHawlCycleTitle}</h3>
+                <h3 className="text-base font-bold text-[#F4F1EA]">{t.startNewHawlCycleTitle}</h3>
               </div>
 
               <p className="text-xs text-slate-300 leading-relaxed">

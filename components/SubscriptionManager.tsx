@@ -21,6 +21,8 @@ import { getLocalizedCurrency, getTranslation, LanguageKey } from '../utils/tran
 import { parseArabicNumber, formatFinancialNumber, sanitizeNumericInput } from '../utils/formatters';
 import { useBackNavigation } from '../utils/backNavigation';
 import { NativeHaptics } from '../services/nativeServices';
+import { FormModalShell } from './ui/FormModalShell';
+import { NumericInput } from './ui/NumericInput';
 
 interface SubscriptionManagerProps {
   subscriptions: Subscription[];
@@ -283,120 +285,126 @@ const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
 
       {/* Add Subscription Modal */}
       {showAdd && typeof document !== 'undefined' && createPortal(
-        <div 
-          className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain no-print"
-          onClick={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}
+        <FormModalShell
+          isOpen={showAdd}
+          onClose={() => setShowAdd(false)}
+          title={t.addNewSubscription}
+          size="md"
+          zIndexClass="z-[99999]"
+          language={isEn ? 'en' : 'ar'}
+          footer={
+            <button
+              type="button"
+              onClick={() => {
+                if (name && amount && categoryId) {
+                  NativeHaptics.notification('SUCCESS').catch(() => {});
+                  const chosenWallet = wallets.find(w => w.id === walletId);
+                  onAdd({
+                    name,
+                    amount: parseArabicNumber(amount),
+                    period,
+                    categoryId,
+                    walletId: walletId || undefined,
+                    currency: chosenWallet?.currencyCode || currencyCode,
+                    nextBillingDate: nextBilling,
+                    isActive: true
+                  });
+                  setShowAdd(false);
+                  setName('');
+                  setAmount('');
+                  setNextBilling('');
+                }
+              }}
+              disabled={!name || !amount || !categoryId}
+              className="w-full min-h-[48px] py-3 bg-[#D9B978] hover:bg-[#E5C98D] disabled:opacity-40 text-[#0A0D10] font-black rounded-2xl text-sm shadow-lg shadow-[#D9B978]/20 active:scale-[0.98] transition-all cursor-pointer"
+            >
+              {t.saveSubscription}
+            </button>
+          }
         >
-          <div 
-            className="bg-[#11161C] w-full max-w-lg mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl border border-white/10 max-h-[90dvh] sm:max-h-[85dvh] my-auto flex flex-col min-h-0 overflow-hidden" 
-            dir={isRtl ? 'rtl' : 'ltr'}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-center mb-4 shrink-0 pb-3 border-b border-white/10">
-              <h3 className="text-base sm:text-lg font-bold text-[#F4F1EA]">{t.addNewSubscription}</h3>
-              <button 
-                type="button"
-                onClick={() => setShowAdd(false)} 
-                className="p-2 bg-white/5 rounded-xl text-slate-400 hover:text-white active:scale-90 transition-all cursor-pointer"
-              >
-                <X size={18} />
-              </button>
+          <div className="space-y-4" dir={isRtl ? 'rtl' : 'ltr'}>
+            {/* Subscription Name */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block">
+                {isEn ? 'Subscription / Service Name' : 'اسم الخدمة أو الاشتراك'}
+              </label>
+              <input
+                type="text"
+                enterKeyHint="next"
+                value={name}
+                onChange={e => setName(e.target.value)}
+                placeholder={t.subNamePlaceholder || 'مثلاً: نتفلكس، اشتراك نادي، باقة إنترنت'}
+                className="thari-input text-sm"
+              />
             </div>
 
-            <div 
-              className="flex-1 overflow-y-auto custom-scrollbar space-y-4 min-h-0 pr-1 pl-1 pb-6 overscroll-contain"
-            >
-              {/* Subscription Name */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">
-                  {isEn ? 'Subscription / Service Name' : 'اسم الخدمة أو الاشتراك'}
+            {/* Amount and Frequency */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <NumericInput
+                label={isEn ? 'Amount' : 'المبلغ'}
+                value={amount}
+                onChange={setAmount}
+                currencySymbol={resolvedSymbol}
+                placeholder="0.00"
+                variant="standard"
+              />
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block">
+                  {isEn ? 'Renewal Period' : 'دورة التجديد'}
                 </label>
-                <input 
-                  type="text" 
-                  value={name} 
-                  onChange={e => setName(e.target.value)} 
-                  placeholder={t.subNamePlaceholder || 'مثلاً: نتفلكس، اشتراك نادي، باقة إنترنت'} 
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] border border-white/10 text-[#F4F1EA] font-medium text-xs focus:border-[#D9B978]/50 outline-none transition-colors" 
-                />
-              </div>
-
-              {/* Amount and Frequency */}
-              <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">
-                    {isEn ? 'Amount' : 'المبلغ'}
-                  </label>
-                  <div className="relative">
-                    <input 
-                      type="text" 
-                      inputMode="decimal" 
-                      value={amount} 
-                      onChange={e => setAmount(sanitizeNumericInput(e.target.value))} 
-                      placeholder="0.00" 
-                      className="w-full p-3.5 rounded-xl bg-[#0A0D10] border border-white/10 text-[#F4F1EA] font-bold text-xs focus:border-[#D9B978]/50 outline-none transition-colors font-numeric" 
-                    />
-                    <span className={`absolute ${isRtl ? 'left-3.5' : 'right-3.5'} top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400`}>
-                      {resolvedSymbol}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">
-                    {isEn ? 'Renewal Period' : 'دورة التجديد'}
-                  </label>
-                  <select 
-                    value={period} 
-                    onChange={e => setPeriod(e.target.value as any)} 
-                    className="w-full bg-[#0A0D10] border border-white/10 text-[#F4F1EA] p-3.5 rounded-xl font-medium outline-none text-xs focus:border-[#D9B978]/50 transition-colors"
-                  >
-                    <option value="monthly">{t.monthly}</option>
-                    <option value="yearly">{t.yearly}</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Linked Wallet Selector */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
-                  <WalletIcon size={12} className="text-[#8EB9A7]" />
-                  <span>{isEn ? 'Deduct from Account / Wallet' : 'المحفظة / الحساب المسدد منه'}</span>
-                </label>
-                <select 
-                  value={walletId} 
-                  onChange={e => setWalletId(e.target.value)} 
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] border border-white/10 text-[#F4F1EA] font-medium outline-none text-xs focus:border-[#8EB9A7]/50 transition-colors"
+                <select
+                  value={period}
+                  onChange={e => setPeriod(e.target.value as any)}
+                  className="thari-input text-sm"
                 >
-                  {wallets.map(w => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} ({w.currencyCode})
-                    </option>
-                  ))}
+                  <option value="monthly">{t.monthly}</option>
+                  <option value="yearly">{t.yearly}</option>
                 </select>
               </div>
+            </div>
 
-              {/* Renewal Date */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 px-1 uppercase tracking-wider">
+            {/* Linked Wallet Selector */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#B8C1CC] px-0.5 flex items-center gap-1.5">
+                <WalletIcon size={13} className="text-[#8EB9A7]" />
+                <span>{isEn ? 'Deduct from Account / Wallet' : 'المحفظة / الحساب المسدد منه'}</span>
+              </label>
+              <select
+                value={walletId}
+                onChange={e => setWalletId(e.target.value)}
+                className="thari-input text-sm"
+              >
+                {wallets.map(w => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({w.currencyCode})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Renewal Date & Category */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block">
                   {t.nextRenewalDate}
                 </label>
-                <input 
-                  type="date" 
-                  value={nextBilling} 
-                  onChange={e => setNextBilling(e.target.value)} 
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] border border-white/10 text-slate-300 font-medium outline-none text-xs focus:border-[#D9B978]/50 transition-colors" 
+                <input
+                  type="date"
+                  value={nextBilling}
+                  onChange={e => setNextBilling(e.target.value)}
+                  className="thari-input text-sm font-numeric"
                 />
               </div>
 
-              {/* Category */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 px-1 uppercase tracking-wider">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#B8C1CC] px-0.5 block">
                   {t.selectCategory}
                 </label>
-                <select 
-                  value={categoryId} 
-                  onChange={e => setCategoryId(e.target.value)} 
-                  className="w-full p-3.5 rounded-xl bg-[#0A0D10] border border-white/10 text-[#F4F1EA] font-medium outline-none text-xs focus:border-[#D9B978]/50 transition-colors"
+                <select
+                  value={categoryId}
+                  onChange={e => setCategoryId(e.target.value)}
+                  className="thari-input text-sm"
                 >
                   <option value="">{t.selectCategory}</option>
                   {categories.filter(c => c.type === 'expense').map(c => (
@@ -404,113 +412,69 @@ const SubscriptionManager: React.FC<SubscriptionManagerProps> = ({
                   ))}
                 </select>
               </div>
-
-              <button 
-                type="button"
-                onClick={() => {
-                  if (name && amount && categoryId) {
-                    NativeHaptics.notification('SUCCESS').catch(() => {});
-                    const chosenWallet = wallets.find(w => w.id === walletId);
-                    onAdd({ 
-                      name, 
-                      amount: parseArabicNumber(amount), 
-                      period, 
-                      categoryId, 
-                      walletId: walletId || undefined,
-                      currency: chosenWallet?.currencyCode || currencyCode,
-                      nextBillingDate: nextBilling, 
-                      isActive: true 
-                    });
-                    setShowAdd(false);
-                    setName(''); 
-                    setAmount(''); 
-                    setNextBilling('');
-                  }
-                }} 
-                disabled={!name || !amount || !categoryId}
-                className="w-full mt-4 py-3.5 sm:py-4 bg-[#D9B978] hover:bg-[#E5C98D] disabled:opacity-40 text-[#0A0D10] font-bold rounded-2xl text-xs sm:text-sm shadow-lg shadow-[#D9B978]/20 active:scale-95 transition-all cursor-pointer"
-              >
-                {t.saveSubscription}
-              </button>
             </div>
           </div>
-        </div>,
+        </FormModalShell>,
         document.body
       )}
 
       {/* Pay / Renew Confirmation Modal */}
       {payingSub && typeof document !== 'undefined' && createPortal(
-        <div 
-          className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain no-print"
-          onClick={(e) => { if (e.target === e.currentTarget) setPayingSub(null); }}
-        >
-          <div 
-            className="bg-[#11161C] w-full max-w-md mx-auto rounded-3xl p-5 sm:p-7 shadow-2xl border border-[#8EB9A7]/40 max-h-[90dvh] sm:max-h-[85dvh] my-auto flex flex-col space-y-4"
-            dir={isRtl ? 'rtl' : 'ltr'}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-center pb-3 border-b border-white/10">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-[#8EB9A7]/15 text-[#8EB9A7] flex items-center justify-center font-bold">
-                  <CheckCircle2 size={20} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">
-                    {isEn ? 'Confirm Subscription Payment' : 'تأكيد سداد وقيد الاشتراك'}
-                  </h3>
-                  <p className="text-xs text-[#D9B978] mt-0.5">{payingSub.name}</p>
-                </div>
-              </div>
-              <button 
-                type="button"
-                onClick={() => setPayingSub(null)} 
-                className="p-2 bg-white/5 rounded-xl text-slate-400 hover:text-white"
-              >
-                <X size={16} />
-              </button>
+        <FormModalShell
+          isOpen={true}
+          onClose={() => setPayingSub(null)}
+          title={isEn ? 'Confirm Subscription Payment' : 'تأكيد سداد وقيد الاشتراك'}
+          subtitle={payingSub.name}
+          icon={
+            <div className="w-10 h-10 rounded-2xl bg-[#8EB9A7]/15 text-[#8EB9A7] flex items-center justify-center font-bold">
+              <CheckCircle2 size={20} />
             </div>
-
-            <div className="p-4 rounded-2xl bg-[#0A0D10] border border-white/5 space-y-2">
+          }
+          size="sm"
+          zIndexClass="z-[99999]"
+          language={isEn ? 'en' : 'ar'}
+          footer={
+            <button
+              type="button"
+              onClick={handleConfirmPayment}
+              className="w-full min-h-[48px] py-3 bg-[#8EB9A7] hover:bg-[#7ea997] text-slate-950 font-black rounded-2xl text-sm shadow-lg shadow-[#8EB9A7]/20 active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2"
+            >
+              <CheckCircle2 size={17} />
+              <span>{isEn ? 'Confirm & Deduct from Wallet' : 'تأكيد السداد والخصم من المحفظة'}</span>
+            </button>
+          }
+        >
+          <div className="space-y-4" dir={isRtl ? 'rtl' : 'ltr'}>
+            <div className="p-4 rounded-2xl bg-[#0A0D10] border border-white/[0.08] space-y-2.5">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-slate-400">{isEn ? 'Amount to Deduct' : 'المبلغ المراد اقتطاعه:'}</span>
-                <span className="text-base font-bold text-[#8EB9A7] font-numeric">
+                <span className="text-base font-bold text-[#8EB9A7] font-numeric" dir="ltr">
                   {formatFinancialNumber(payingSub.amount)} {resolvedSymbol}
                 </span>
               </div>
               <div className="flex justify-between items-center text-xs">
                 <span className="text-slate-400">{isEn ? 'Billing Frequency' : 'دورة الاشتراك:'}</span>
-                <span className="font-medium text-white">{payingSub.period === 'monthly' ? t.monthly : t.yearly}</span>
+                <span className="font-bold text-white">{payingSub.period === 'monthly' ? t.monthly : t.yearly}</span>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
-                <WalletIcon size={12} className="text-[#8EB9A7]" />
+              <label className="text-xs font-bold text-[#B8C1CC] px-0.5 flex items-center gap-1.5">
+                <WalletIcon size={13} className="text-[#8EB9A7]" />
                 <span>{isEn ? 'Select Account to Charge' : 'المحفظة / الحساب المراد الخصم منه'}</span>
               </label>
               <select
                 value={payingWalletId}
                 onChange={e => setPayingWalletId(e.target.value)}
-                className="w-full p-3.5 rounded-xl bg-[#0A0D10] border border-white/10 text-white font-medium outline-none text-xs focus:border-[#8EB9A7]/50"
+                className="thari-input text-sm"
               >
                 {wallets.map(w => (
                   <option key={w.id} value={w.id}>{w.name} ({w.currencyCode})</option>
                 ))}
               </select>
             </div>
-
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={handleConfirmPayment}
-                className="w-full py-3.5 bg-[#8EB9A7] hover:bg-[#7ea997] text-slate-950 font-bold rounded-2xl text-xs sm:text-sm shadow-lg shadow-[#8EB9A7]/20 active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2"
-              >
-                <CheckCircle2 size={16} />
-                <span>{isEn ? 'Confirm & Deduct from Wallet' : 'تأكيد السداد والخصم من المحفظة'}</span>
-              </button>
-            </div>
           </div>
-        </div>,
+        </FormModalShell>,
         document.body
       )}
     </div>

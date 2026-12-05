@@ -44,7 +44,7 @@ export const WalletSelectorModal: React.FC<WalletSelectorModalProps> = ({
 
   const content = (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+      <div className="thari-modal-backdrop fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain">
         {/* Backdrop */}
         <motion.div
           initial={{ opacity: 0 }}
@@ -57,14 +57,14 @@ export const WalletSelectorModal: React.FC<WalletSelectorModalProps> = ({
         {/* Modal Window */}
         <motion.div
           ref={modalRef}
-          initial={{ opacity: 0, scale: 0.95, y: -10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: -10 }}
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 24 }}
           transition={{ duration: 0.2 }}
-          className="relative w-full max-w-md bg-[#0F141C] border border-[#8EB9A7]/30 rounded-2xl md:rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] overflow-hidden z-10 flex flex-col max-h-[90dvh] sm:max-h-[85dvh] font-sans my-auto"
+          className="thari-modal-sheet relative w-full max-w-md bg-[#0F141C] border border-[#8EB9A7]/30 rounded-t-3xl sm:rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] overflow-hidden z-10 flex flex-col font-sans"
         >
           {/* Header */}
-          <div className="p-4 sm:p-5 border-b border-white/[0.08] flex items-center justify-between bg-[#141B24]">
+          <div className="p-4 sm:p-5 border-b border-white/[0.08] flex items-center justify-between bg-[#141B24] shrink-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-[#8EB9A7]/15 border border-[#8EB9A7]/30 flex items-center justify-center text-[#8EB9A7] shadow-inner">
                 <WalletIcon size={20} />
@@ -88,7 +88,7 @@ export const WalletSelectorModal: React.FC<WalletSelectorModalProps> = ({
           </div>
 
           {/* Wallets List */}
-          <div className="p-3 sm:p-4 overflow-y-auto space-y-2 max-h-[60dvh] no-scrollbar">
+          <div className="flex-1 min-h-0 p-3 sm:p-4 overflow-y-auto space-y-2 no-scrollbar overscroll-contain">
             {/* All Wallets (Consolidated) Option */}
             <motion.button
               whileTap={{ scale: 0.98 }}
@@ -199,7 +199,7 @@ export const WalletSelectorModal: React.FC<WalletSelectorModalProps> = ({
           </div>
 
           {/* Footer actions */}
-          <div className="p-3 sm:p-4 bg-[#141B24] border-t border-white/[0.08] flex items-center justify-between">
+          <div className="thari-modal-footer p-3 sm:p-4 bg-[#141B24] border-t border-white/[0.08] flex items-center justify-between shrink-0">
             <span className="text-xs text-slate-400">
               {t.totalWalletsCount ? t.totalWalletsCount.replace('{count}', String(wallets.length)) : `إجمالي المحافظ: ${wallets.length}`}
             </span>

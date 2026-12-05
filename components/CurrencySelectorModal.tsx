@@ -91,7 +91,7 @@ export const CurrencySelectorModal: React.FC<CurrencySelectorModalProps> = ({
 
   const content = (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[99999] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+      <div className="thari-modal-backdrop fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain">
         {/* Backdrop */}
         <motion.div
           initial={{ opacity: 0 }}
@@ -104,14 +104,14 @@ export const CurrencySelectorModal: React.FC<CurrencySelectorModalProps> = ({
         {/* Modal Window */}
         <motion.div
           ref={modalRef}
-          initial={{ opacity: 0, scale: 0.95, y: -10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: -10 }}
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 24 }}
           transition={{ duration: 0.2 }}
-          className="relative w-full max-w-md bg-[#0F141C] border border-[#D9B978]/30 rounded-2xl md:rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] overflow-hidden z-10 flex flex-col max-h-[90dvh] sm:max-h-[85dvh] font-sans my-auto"
+          className="thari-modal-sheet relative w-full max-w-md bg-[#0F141C] border border-[#D9B978]/30 rounded-t-3xl sm:rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] overflow-hidden z-10 flex flex-col font-sans"
         >
           {/* Header */}
-          <div className="p-4 sm:p-5 border-b border-white/[0.08] flex items-center justify-between bg-[#141B24]">
+          <div className="p-4 sm:p-5 border-b border-white/[0.08] flex items-center justify-between bg-[#141B24] shrink-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-[#D9B978]/15 border border-[#D9B978]/30 flex items-center justify-center text-[#D9B978] shadow-inner shrink-0">
                 <Coins size={20} />
@@ -150,7 +150,7 @@ export const CurrencySelectorModal: React.FC<CurrencySelectorModalProps> = ({
           </div>
 
           {/* Search Input */}
-          <div className="p-3 sm:px-5 sm:pt-4 sm:pb-2 bg-[#0F141C]">
+          <div className="p-3 sm:px-5 sm:pt-4 sm:pb-2 bg-[#0F141C] shrink-0">
             <div className="relative">
               <Search
                 size={16}
@@ -161,24 +161,24 @@ export const CurrencySelectorModal: React.FC<CurrencySelectorModalProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t?.searchCurrencyPlaceholder || (isAr ? 'ابحث بالاسم، الرمز، أو الكود (مثل: SAR, دولار, ر.ي)...' : 'Search by name, symbol, or code (e.g. SAR, USD, $)...')}
-                className={`w-full py-2.5 rounded-xl bg-[#18202B] border border-white/10 focus:border-[#D9B978] text-white text-xs placeholder:text-slate-500 outline-none transition-all ${
-                  isAr ? 'pr-10 pl-8' : 'pl-10 pr-8'
+                className={`thari-input w-full rounded-xl bg-[#18202B] border border-white/10 focus:border-[#D9B978] text-white text-sm placeholder:text-slate-500 outline-none transition-all ${
+                  isAr ? 'pr-10 pl-10' : 'pl-10 pr-10'
                 }`}
-                autoFocus
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
-                  className={`absolute ${isAr ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2 text-slate-400 hover:text-white`}
+                  className={`absolute ${isAr ? 'left-2.5' : 'right-2.5'} top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white`}
                 >
-                  <X size={14} />
+                  <X size={15} />
                 </button>
               )}
             </div>
           </div>
 
           {/* Currencies List */}
-          <div className="p-3 sm:p-5 overflow-y-auto space-y-2 max-h-[50dvh] divide-y divide-white/[0.04] no-scrollbar">
+          <div className="flex-1 min-h-0 p-3 sm:p-5 overflow-y-auto space-y-2 divide-y divide-white/[0.04] no-scrollbar overscroll-contain">
             {filteredCurrencies.length === 0 ? (
               <div className="py-8 text-center text-slate-400 text-xs">
                 {t?.noMatchingCurrencies || (isAr ? 'لا توجد عملة مطابقة لبحثك' : 'No currencies match your search')}
@@ -277,7 +277,7 @@ export const CurrencySelectorModal: React.FC<CurrencySelectorModalProps> = ({
           </div>
 
           {/* Footer with Exchange Rates & Settings shortcut */}
-          <div className="p-3 sm:p-4 bg-[#141B24] border-t border-white/[0.08] flex items-center justify-between gap-3 text-xs">
+          <div className="thari-modal-footer p-3 sm:p-4 bg-[#141B24] border-t border-white/[0.08] flex items-center justify-between gap-3 text-xs shrink-0">
             <div className="flex items-center gap-1.5 text-slate-400 text-[11px]">
               <Globe size={13} className="text-[#D9B978]" />
               <span>

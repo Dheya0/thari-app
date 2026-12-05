@@ -13,7 +13,7 @@
  * 10. Multi-step Back Wizard Navigation Semantics
  */
 
-import { formatLocalDateOnly, normalizeDigits, sanitizeNumericInput, parseArabicNumber, formatFinancialNumber } from '../utils/formatters';
+import { formatLocalDateOnly, normalizeDigits, sanitizeNumericInput, sanitizeMathExpressionInput, formatNumericDisplayPreview, parseArabicNumber, formatFinancialNumber } from '../utils/formatters';
 import { getDebtCalculations, getDebtRemaining } from '../utils/debtModel';
 import { processDueRecurringRules, calculateNextDate } from '../services/recurringService';
 import { safeAdd, safeSub, safeMul, safeDiv, roundToCurrency } from '../utils/mathPrecision';
@@ -1053,6 +1053,27 @@ console.log('\n--- Test Suite 14: Multi-Wallet Isolation, Currency Separation, &
     assert(!printableHtml.includes('T19:10:09.741Z'), 'Printable report strips raw ISO timestamps');
     assert(!/>\s*\d+\.5\s*</.test(printableHtml), 'Printable report row indices are strictly integers (no 5.5, 6.5 bug)');
     assert(printableHtml.includes('dir="ltr"') && printableHtml.includes('YER_ADEN'), 'Printable report isolates LTR numbers and YER_ADEN badges');
+  }
+
+  // --- Test Suite 17: Universal Numeric Input, Smart Comma Parsing & Math Sanitization ---
+  console.log('\n--- Test Suite 17: Universal Numeric Input & Smart Comma Parsing ---');
+  {
+    assert(normalizeDigits('٠١٢٣٤٥٦٧٨٩') === '0123456789', 'normalizeDigits converts all Eastern Arabic digits');
+    assert(normalizeDigits('۰۱۲۳۴۵۶۷۸۹') === '0123456789', 'normalizeDigits converts all Persian/Urdu digits');
+    assert(normalizeDigits('０１２３４５６７８９') === '0123456789', 'normalizeDigits converts Fullwidth digits');
+    assert(normalizeDigits('١٬٢٥٠٫٧٥') === '1٬250.75', 'normalizeDigits converts Arabic digits and decimal separator while preserving Arabic thousands marker');
+    assert(sanitizeNumericInput('١٬٢٥٠٫٧٥') === '1250.75', 'sanitizeNumericInput strips Arabic thousands separator and keeps decimal');
+    assert(sanitizeNumericInput('1,500') === '1500', 'sanitizeNumericInput treats 1,500 as thousands-grouped integer');
+    assert(sanitizeNumericInput('1,500,000') === '1500000', 'sanitizeNumericInput strips multiple thousands commas (1,500,000)');
+    assert(sanitizeNumericInput('12,5') === '12.5', 'sanitizeNumericInput treats European/Arabic decimal comma 12,5 as 12.5');
+    assert(sanitizeNumericInput('.5') === '0.5', 'sanitizeNumericInput normalizes leading decimal .5 to 0.5');
+    assert(sanitizeNumericInput('١٢٣.٤٥', false, false) === '12345', 'sanitizeNumericInput integer mode strips decimal points');
+    assert(parseArabicNumber('١٬٢٥٠٫٥٠') === 1250.5, 'parseArabicNumber parses full Arabic formatted number accurately');
+    assert(parseArabicNumber('۱۲٬۳۴۵.۶') === 12345.6, 'parseArabicNumber parses Persian formatted number accurately');
+    assert(parseArabicNumber('１２３.４５') === 123.45, 'parseArabicNumber parses Fullwidth digits accurately');
+    assert(sanitizeMathExpressionInput('١٠٠ + ٥٠ × ٢ ÷ ٤ − ١٠') === '100+50*2/4-10', 'sanitizeMathExpressionInput normalizes Arabic digits and unicode math operators');
+    assert(formatNumericDisplayPreview('12500.5') === '12,500.5', 'formatNumericDisplayPreview formats thousands with decimal intact');
+    assert(formatNumericDisplayPreview('950') === null, 'formatNumericDisplayPreview returns null below 1000');
   }
 
   console.log('\n=============================================');
