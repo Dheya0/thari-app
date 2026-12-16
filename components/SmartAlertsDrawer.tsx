@@ -73,16 +73,16 @@ export const SmartAlertsDrawer: React.FC<SmartAlertsDrawerProps> = ({
 
   return (
     <div 
-      className="thari-modal-backdrop fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/85 no-print"
+      className="thari-modal-backdrop z-[99999] flex items-end sm:items-center justify-center p-1.5 sm:p-4 bg-slate-950/85 no-print"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <motion.div
-        initial={{ opacity: 0, y: 24 }}
+        initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.18, ease: 'easeOut' }}
-        className="thari-modal-sheet w-full max-w-lg bg-[#11161C] border border-white/10 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+        transition={{ duration: 0.16, ease: 'easeOut' }}
+        className="thari-modal-sheet w-full max-w-[440px] sm:max-w-md bg-[#11161C] border border-white/10 rounded-[20px] sm:rounded-[22px] shadow-2xl overflow-hidden flex flex-col"
       >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between bg-black/30 shrink-0">

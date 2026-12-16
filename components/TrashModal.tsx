@@ -76,14 +76,14 @@ export const TrashModal: React.FC<TrashModalProps> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       dir={isRTL ? 'rtl' : 'ltr'}
-      className="thari-modal-backdrop fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 no-print overscroll-contain"
+      className="thari-modal-backdrop bg-slate-950/85 md:backdrop-blur-sm z-[99999] flex items-end sm:items-center justify-center p-1.5 sm:p-4 no-print overscroll-contain"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <motion.div
-        initial={{ y: 24, opacity: 0 }}
+        initial={{ y: 20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 24, opacity: 0 }}
-        className="thari-modal-sheet bg-slate-900 w-full max-w-lg mx-auto rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/10 flex flex-col overflow-hidden text-start"
+        exit={{ y: 20, opacity: 0 }}
+        className="thari-modal-sheet bg-slate-900 w-full max-w-[440px] sm:max-w-md mx-auto rounded-[20px] sm:rounded-[22px] p-4 sm:p-5 shadow-2xl border border-white/10 flex flex-col overflow-hidden text-start"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}

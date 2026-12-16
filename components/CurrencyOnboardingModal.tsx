@@ -178,12 +178,12 @@ export const CurrencyOnboardingModal: React.FC<CurrencyOnboardingModalProps> = (
 
   return (
     <AnimatePresence>
-      <div className="thari-modal-backdrop fixed inset-0 z-[100000] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-md overflow-hidden">
+      <div className="thari-modal-backdrop z-[100000] flex items-end sm:items-center justify-center p-1.5 sm:p-4 bg-black/85 md:backdrop-blur-sm overflow-hidden">
         <motion.div
-          initial={{ opacity: 0, y: 30 }}
+          initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 30 }}
-          className="thari-modal-sheet bg-[#11161C] border border-white/10 rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl flex flex-col overflow-hidden"
+          exit={{ opacity: 0, y: 20 }}
+          className="thari-modal-sheet bg-[#11161C] border border-white/10 rounded-[20px] sm:rounded-[22px] max-w-[460px] sm:max-w-xl w-full shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Top Header */}
           <div className="px-5 py-4 bg-[#0A0D10] border-b border-white/10 flex items-center justify-between gap-3 shrink-0">

@@ -5,10 +5,10 @@ import { NativeKeyboard } from '../../services/nativeServices';
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
-  sm: 'sm:max-w-md',
-  md: 'sm:max-w-lg',
-  lg: 'sm:max-w-xl',
-  xl: 'sm:max-w-2xl',
+  sm: 'max-w-[400px] sm:max-w-sm',
+  md: 'max-w-[440px] sm:max-w-md',
+  lg: 'max-w-[470px] sm:max-w-lg',
+  xl: 'max-w-[500px] sm:max-w-xl',
 };
 
 interface FormModalShellProps {
@@ -33,10 +33,9 @@ interface FormModalShellProps {
 
 /**
  * Unified, responsive, keyboard-safe modal container for all THARI forms & sheets.
- * - Mobile (<640px): Bottom sheet that rises cleanly above the soft keyboard via --keyboard-inset.
+ * - Mobile (<640px): Compact floating/bottom sheet that fits cleanly above the soft keyboard.
  * - Tablet/Desktop (sm+): Centered proportional dialog capped cleanly inside visible viewport.
  * - Keeps header and submit footer permanently pinned; only the middle content scrolls.
- * - Provides a one-tap keyboard dismiss button when mobile soft keyboard is active.
  */
 export const FormModalShell: React.FC<FormModalShellProps> = ({
   isOpen = true,
@@ -57,7 +56,12 @@ export const FormModalShell: React.FC<FormModalShellProps> = ({
   closeOnBackdrop = true,
   children,
 }) => {
-  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState<boolean>(() => {
+    if (typeof document !== 'undefined') {
+      return document.documentElement.style.getPropertyValue('--keyboard-active') === '1';
+    }
+    return false;
+  });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -105,22 +109,24 @@ export const FormModalShell: React.FC<FormModalShellProps> = ({
 
   const innerContent = (
     <>
-      {/* Mobile subtle sheet drag handle */}
-      <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 shrink-0">
-        <div className="w-10 h-1 rounded-full bg-white/15" />
-      </div>
+      {/* Mobile subtle sheet drag handle (hidden while typing to maximize vertical space) */}
+      {!isKeyboardOpen && (
+        <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0">
+          <div className="w-9 h-1 rounded-full bg-white/15" />
+        </div>
+      )}
 
       {/* Compact Sticky Header */}
-      <div className="shrink-0 px-4 sm:px-6 pt-3 sm:pt-5 pb-3 border-b border-white/[0.07] bg-[#11161C]">
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
+      <div className={`shrink-0 px-3.5 sm:px-5 ${isKeyboardOpen ? 'pt-2.5 pb-2' : 'pt-2 sm:pt-4 pb-2.5'} border-b border-white/[0.07] bg-[#11161C]`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             {icon && <div className="shrink-0">{icon}</div>}
             <div className="min-w-0">
-              <h3 className="text-base sm:text-lg font-extrabold text-[#F4F1EA] tracking-tight truncate leading-snug">
+              <h3 className="text-sm sm:text-base font-extrabold text-[#F4F1EA] tracking-tight truncate leading-snug">
                 {title}
               </h3>
-              {subtitle && (
-                <p className="text-[11px] sm:text-xs font-medium text-[#8C98A6] truncate mt-0.5">
+              {subtitle && !isKeyboardOpen && (
+                <p className="text-[11px] font-medium text-[#8C98A6] truncate mt-0.5">
                   {subtitle}
                 </p>
               )}
@@ -133,7 +139,7 @@ export const FormModalShell: React.FC<FormModalShellProps> = ({
               <button
                 type="button"
                 onClick={dismissKeyboard}
-                className="h-9 px-2.5 rounded-xl bg-[#D9B978]/15 border border-[#D9B978]/35 text-[#D9B978] hover:bg-[#D9B978]/25 active:scale-95 transition-all flex items-center gap-1.5 text-xs font-bold"
+                className="h-9 px-2.5 rounded-xl bg-[#D9B978]/15 border border-[#D9B978]/35 text-[#D9B978] hover:bg-[#D9B978]/25 active:scale-95 transition-all flex items-center gap-1 text-xs font-bold"
                 aria-label={language === 'en' ? 'Hide keyboard' : 'إخفاء لوحة المفاتيح'}
                 title={language === 'en' ? 'Hide keyboard' : 'إخفاء لوحة المفاتيح'}
               >
@@ -147,27 +153,28 @@ export const FormModalShell: React.FC<FormModalShellProps> = ({
                 dismissKeyboard();
                 onClose();
               }}
-              className="w-10 h-10 rounded-xl bg-[#1A212B] hover:bg-[#232C39] border border-white/[0.08] text-[#9AA6B2] hover:text-[#F4F1EA] active:scale-95 transition-all flex items-center justify-center shrink-0"
+              className="w-9 h-9 rounded-xl bg-[#1A212B] hover:bg-[#232C39] border border-white/[0.08] text-[#9AA6B2] hover:text-[#F4F1EA] active:scale-95 transition-all flex items-center justify-center shrink-0"
               aria-label={language === 'en' ? 'Close' : 'إغلاق'}
             >
-              <X size={18} />
+              <X size={16} />
             </button>
           </div>
         </div>
 
-        {headerExtra && <div className="mt-3">{headerExtra}</div>}
+        {headerExtra && <div className="mt-2">{headerExtra}</div>}
       </div>
 
       {/* Scrollable Middle Body */}
       <div
-        className={`flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar px-4 sm:px-6 py-4 ${bodyClassName}`}
+        data-modal-scroller="true"
+        className={`flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar px-3.5 sm:px-5 py-3 ${bodyClassName}`}
       >
         {children}
       </div>
 
       {/* Pinned Sticky Footer (always sits cleanly above the keyboard) */}
       {footer && (
-        <div className="shrink-0 border-t border-white/[0.08] bg-[#11161C]/98 px-4 sm:px-6 pt-3 thari-modal-footer">
+        <div className="shrink-0 border-t border-white/[0.08] bg-[#11161C] px-3.5 sm:px-5 pt-2.5 thari-modal-footer">
           {footer}
         </div>
       )}
@@ -176,7 +183,7 @@ export const FormModalShell: React.FC<FormModalShellProps> = ({
 
   return (
     <div
-      className={`thari-modal-backdrop ${zIndexClass} bg-[#06080B]/80 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-quick-fade`}
+      className={`thari-modal-backdrop ${zIndexClass} bg-[#06080B]/82 md:backdrop-blur-[2px] flex items-end sm:items-center justify-center p-1.5 sm:p-4 animate-quick-fade`}
       onMouseDown={handleBackdropClick}
       role="dialog"
       aria-modal="true"
@@ -186,14 +193,14 @@ export const FormModalShell: React.FC<FormModalShellProps> = ({
           id={formId}
           onSubmit={onSubmit}
           noValidate={false}
-          className={`thari-modal-sheet w-full ${SIZE_CLASSES[size]} bg-[#11161C] border-t sm:border border-white/[0.1] rounded-t-[26px] sm:rounded-[24px] shadow-[0_24px_64px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden`}
+          className={`thari-modal-sheet w-full ${SIZE_CLASSES[size]} bg-[#11161C] border border-white/[0.1] rounded-[20px] sm:rounded-[22px] shadow-[0_20px_50px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden`}
           onClick={(e) => e.stopPropagation()}
         >
           {innerContent}
         </form>
       ) : (
         <div
-          className={`thari-modal-sheet w-full ${SIZE_CLASSES[size]} bg-[#11161C] border-t sm:border border-white/[0.1] rounded-t-[26px] sm:rounded-[24px] shadow-[0_24px_64px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden`}
+          className={`thari-modal-sheet w-full ${SIZE_CLASSES[size]} bg-[#11161C] border border-white/[0.1] rounded-[20px] sm:rounded-[22px] shadow-[0_20px_50px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden`}
           onClick={(e) => e.stopPropagation()}
         >
           {innerContent}

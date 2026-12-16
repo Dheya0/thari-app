@@ -214,11 +214,16 @@
        */
       async function redirectToReturnUrl(autoClose, storageAccessGranted = false) {
         const initialReturnUrlStr = new URLSearchParams(window.location.search).get('return_url');
-        const returnUrl = initialReturnUrlStr ? new URL(initialReturnUrlStr) : null;
+        let returnUrl = null;
+        try {
+          returnUrl = initialReturnUrlStr ? new URL(initialReturnUrlStr, window.location.origin) : null;
+        } catch {
+          returnUrl = null;
+        }
 
-        // Prevent potentially malicious URLs from being used
-        if (returnUrl.protocol.toLowerCase() === 'javascript:') {
-          console.error('Potentially malicious return URL blocked');
+        // Prevent null dereference and allow only http:/https: return URLs
+        if (!returnUrl || (returnUrl.protocol !== 'https:' && returnUrl.protocol !== 'http:')) {
+          console.error('Invalid or unsafe return URL blocked');
           return;
         }
 
@@ -230,9 +235,7 @@
           returnUrl.searchParams.set('__auto_close', '1');
           const url = new URL(window.location.href);
           url.searchParams.set('return_url', returnUrl.toString());
-          // Land on the cookie check page first, so the user can interact with it before proceeding
-          // to the return url where cookies can be set.
-          window.open(url.toString(), '_blank');
+          window.open(url.toString(), '_blank', 'noopener,noreferrer');
           const hasAccess = await document.hasStorageAccess();
           document.querySelector('#stepOne').classList.add('hidden');
           if (!hasAccess) {

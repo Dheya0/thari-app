@@ -71,6 +71,8 @@ interface ElegantDashboardProps {
   onOpenSettings?: () => void;
   onOpenReports?: () => void;
   walletSummaries?: Record<string, any>;
+  growthRate?: number;
+  growthComparisonText?: string;
 }
 
 export const getGreeting = (lang: 'ar' | 'en' = 'ar'): { text: string; sub: string } => {
@@ -117,7 +119,9 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
   onToggleSeparateCurrencies,
   onOpenSettings,
   onOpenReports,
-  walletSummaries
+  walletSummaries,
+  growthRate,
+  growthComparisonText
 }) => {
   const lang = language || 'ar';
   const t = getTranslation(lang);
@@ -125,8 +129,11 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
   const isEn = lang === 'en';
 
   const growthInfo = useMemo(() => {
+    if (growthRate !== undefined && growthComparisonText !== undefined) {
+      return { rate: growthRate, comparisonText: growthComparisonText };
+    }
     return calculateDateBasedGrowth(transactions, currency.code, exchangeRates);
-  }, [transactions, currency.code, exchangeRates]);
+  }, [growthRate, growthComparisonText, transactions, currency.code, exchangeRates]);
 
   const [hideBalances, setHideBalances] = useState<boolean>(() => {
     try {
@@ -240,13 +247,18 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
       }
     });
 
+    const categoryNameMap = new Map<string, string>();
+    for (let i = 0; i < (categories || []).length; i++) {
+      categoryNameMap.set(categories[i].id, categories[i].name);
+    }
+
     let topCategory: { name: string; amount: number } | null = null;
     let topAmount = 0;
     categorySpend.forEach((amount, catId) => {
       if (amount > topAmount) {
         topAmount = amount;
-        const cat = (categories || []).find(c => c.id === catId);
-        topCategory = cat ? { name: cat.name, amount } : null;
+        const catName = categoryNameMap.get(catId);
+        topCategory = catName ? { name: catName, amount } : null;
       }
     });
 
@@ -325,6 +337,18 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
       };
     });
   }, [wallets, calculatedBalances, currencies, currency, exchangeRates, lang]);
+
+  const categoryLookup = useMemo(() => {
+    const map = new Map<string, Category>();
+    for (const c of categories) map.set(c.id, c);
+    return map;
+  }, [categories]);
+
+  const walletLookup = useMemo(() => {
+    const map = new Map<string, Wallet>();
+    for (const w of wallets) map.set(w.id, w);
+    return map;
+  }, [wallets]);
 
   const recentTransactions = useMemo(() => {
     return [...transactions]
@@ -992,8 +1016,8 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
         ) : (
           <div className="space-y-2.5">
             {recentTransactions.map(tx => {
-              const category = categories.find(c => c.id === tx.categoryId);
-              const wallet = wallets.find(w => w.id === tx.walletId);
+              const category = categoryLookup.get(tx.categoryId);
+              const wallet = walletLookup.get(tx.walletId);
               const isExpense = tx.type === 'expense';
               const isIncome = tx.type === 'income';
               const isTransfer = tx.type === 'transfer';

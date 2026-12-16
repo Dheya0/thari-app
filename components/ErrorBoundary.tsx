@@ -9,6 +9,7 @@ interface State {
   hasError: boolean;
   error: Error | null;
   exportSuccess: boolean;
+  confirmReset: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -16,10 +17,11 @@ export class ErrorBoundary extends Component<Props, State> {
     hasError: false,
     error: null,
     exportSuccess: false,
+    confirmReset: false,
   };
 
   public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error, exportSuccess: false };
+    return { hasError: true, error, exportSuccess: false, confirmReset: false };
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -53,13 +55,15 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   private handleSafeReset = () => {
-    if (window.confirm('هل تريد مسح ذاكرة التخزين المؤقتة وإعادة تشغيل التطبيق؟ لن يؤثر ذلك إذا قمت بتصدير نسخة احتياطية أولاً.')) {
-      try {
-        sessionStorage.clear();
-        localStorage.removeItem('thari_bg_ts');
-      } catch (e) {}
-      window.location.reload();
+    if (!this.state.confirmReset) {
+      this.setState({ confirmReset: true });
+      return;
     }
+    try {
+      sessionStorage.clear();
+      localStorage.removeItem('thari_bg_ts');
+    } catch (e) {}
+    window.location.reload();
   };
 
   public render() {
@@ -99,10 +103,18 @@ export class ErrorBoundary extends Component<Props, State> {
 
             <button
               onClick={this.handleSafeReset}
-              className="w-full bg-transparent hover:bg-white/[0.04] text-slate-400 font-medium py-2.5 px-4 rounded-xl text-[11px] flex items-center justify-center gap-2 transition-colors"
+              className={`w-full font-medium py-2.5 px-4 rounded-xl text-[11px] flex items-center justify-center gap-2 transition-colors ${
+                this.state.confirmReset
+                  ? 'bg-[#C98387]/20 border border-[#C98387]/40 text-[#C98387] font-bold'
+                  : 'bg-transparent hover:bg-white/[0.04] text-slate-400'
+              }`}
             >
               <RotateCcw size={13} />
-              <span>مسح الكاش والمحاولة مجدداً</span>
+              <span>
+                {this.state.confirmReset
+                  ? 'اضغط مرة أخرى لتأكيد مسح الكاش وإعادة التشغيل'
+                  : 'مسح الكاش والمحاولة مجدداً'}
+              </span>
             </button>
           </div>
         </div>

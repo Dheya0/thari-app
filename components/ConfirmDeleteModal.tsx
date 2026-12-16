@@ -55,7 +55,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
     <AnimatePresence>
       <div 
         dir={isEn ? 'ltr' : 'rtl'}
-        className="fixed inset-0 z-[999999] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xl overflow-hidden"
+        className="thari-modal-backdrop z-[999999] flex items-end sm:items-center justify-center p-2 sm:p-4 bg-black/85 md:backdrop-blur-sm overflow-hidden"
         onClick={(e) => {
           if (e.target === e.currentTarget) {
             handleCancel();
@@ -63,11 +63,11 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
         }}
       >
         <motion.div
-          initial={{ opacity: 0, scale: 0.94, y: 30 }}
+          initial={{ opacity: 0, scale: 0.96, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.94, y: 30 }}
-          transition={{ type: 'spring', damping: 28, stiffness: 340 }}
-          className="relative w-full max-w-md bg-[#0E1319] border border-white/[0.08] rounded-3xl sm:rounded-[32px] shadow-[0_30px_90px_rgba(0,0,0,0.85)] p-5 sm:p-6 overflow-hidden flex flex-col text-start ring-1 ring-white/[0.05]"
+          exit={{ opacity: 0, scale: 0.96, y: 20 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
+          className="relative w-full max-w-[410px] sm:max-w-md bg-[#0E1319] border border-white/[0.08] rounded-[20px] sm:rounded-[24px] shadow-[0_24px_60px_rgba(0,0,0,0.8)] p-4 sm:p-5 overflow-hidden flex flex-col text-start ring-1 ring-white/[0.05]"
           onClick={e => e.stopPropagation()}
         >
           {/* Subtle Ambient Radial Glow */}

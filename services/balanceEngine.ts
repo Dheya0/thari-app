@@ -149,7 +149,7 @@ export function calculateWalletBalances(
   debts: Debt[] = []
 ): Record<string, WalletBalanceSummary> {
   const activeTxs = getActiveTransactions(transactions);
-  const ledger = generateCoreLedger(wallets, activeTxs, debts, exchangeRates);
+  const ledger = generateCoreLedger(wallets, activeTxs, debts, exchangeRates, 'SAR', { skipSort: true });
   const summary = calculateLedgerBalances(ledger, wallets, debts, 'SAR', exchangeRates);
   
   const result: Record<string, WalletBalanceSummary> = {};
@@ -208,7 +208,7 @@ export function calculateConsolidatedPosition(
   const activeDebts = debts || [];
 
   // Core Ledger generation as Single Financial Truth using all wallets
-  const lifetimeLedger = generateCoreLedger(wallets, lifetimeTxs, activeDebts, exchangeRates, baseCurrencyCode);
+  const lifetimeLedger = generateCoreLedger(wallets, lifetimeTxs, activeDebts, exchangeRates, baseCurrencyCode, { skipSort: true });
   const ledgerSummary = calculateLedgerBalances(lifetimeLedger, wallets, activeDebts, baseCurrencyCode, exchangeRates);
 
   // Always populate complete summaries for all wallets so selectors, modals, and lists have full data
@@ -239,8 +239,22 @@ export function calculateConsolidatedPosition(
     currencyBalances[summary.currencyCode] = safeAdd(currencyBalances[summary.currencyCode] || 0, summary.currentBalance);
   });
 
-  const periodLedger = generateCoreLedger(wallets, periodTxs, [], exchangeRates, baseCurrencyCode);
-  const periodSummary = calculateLedgerBalances(periodLedger, wallets, [], baseCurrencyCode, exchangeRates);
+  // Reuse lifetime summary when unfiltered (zero wallet/currency/period reduction) to halve ledger computation
+  const canReuseLifetimeForPeriod =
+    !filterWalletId &&
+    !isSingleCurrency &&
+    periodTxs.length === lifetimeTxs.length &&
+    (!allTransactionsForBalance || transactions === allTransactionsForBalance);
+
+  const periodSummary = canReuseLifetimeForPeriod
+    ? ledgerSummary
+    : calculateLedgerBalances(
+        generateCoreLedger(wallets, periodTxs, [], exchangeRates, baseCurrencyCode, { skipSort: true }),
+        wallets,
+        [],
+        baseCurrencyCode,
+        exchangeRates
+      );
 
   const expenseByCurrency: Record<string, number> = {};
   const incomeByCurrency: Record<string, number> = {};

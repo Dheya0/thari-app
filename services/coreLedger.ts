@@ -227,12 +227,17 @@ export function generateCoreLedger(
   transactions: Transaction[],
   debts: Debt[],
   exchangeRates: Record<string, number> = DEFAULT_EXCHANGE_RATES,
-  baseCurrencyCode: string = 'SAR'
+  baseCurrencyCode: string = 'SAR',
+  options?: { skipSort?: boolean }
 ): JournalEntry[] {
   const journal: JournalEntry[] = [];
   const activeTxs = (transactions || []).filter(t => !t.isDeleted);
   const activeWallets = wallets || [];
   const activeDebts = debts || [];
+  const walletMap = new Map<string, Wallet>();
+  for (let i = 0; i < activeWallets.length; i++) {
+    walletMap.set(activeWallets[i].id, activeWallets[i]);
+  }
 
   // Helper to safely get exchange rate snapshot
   const getRateSnapshot = (currency: string): number => {
@@ -313,7 +318,7 @@ export function generateCoreLedger(
     const amount = Number(tx.amount) || 0;
     if (amount === 0 || (amount < 0 && tx.type !== 'adjustment')) return;
 
-    const sourceWallet = activeWallets.find(w => w.id === tx.walletId);
+    const sourceWallet = walletMap.get(tx.walletId);
     const walletCurrency = sourceWallet?.currencyCode || tx.currency || 'SAR';
     const txCurrency = tx.currency || walletCurrency;
     
@@ -533,7 +538,7 @@ export function generateCoreLedger(
       });
     } else if (tx.type === 'transfer' && tx.destinationWalletId) {
       // TRANSFER: Debit Destination Asset Wallet, Credit Source Asset Wallet
-      const destWallet = activeWallets.find(w => w.id === tx.destinationWalletId);
+      const destWallet = walletMap.get(tx.destinationWalletId);
       const destCurrency = destWallet?.currencyCode || tx.destinationCurrency || walletCurrency;
       
       const destConversion = resolveHistoricalConversion(tx, destCurrency, exchangeRates);
@@ -887,12 +892,17 @@ export function generateCoreLedger(
     }
   });
 
-  // Sort journal chronologically
-  return journal.sort((a, b) => {
-    const timeA = new Date(a.timestamp || a.date).getTime();
-    const timeB = new Date(b.timestamp || b.date).getTime();
-    return timeA - timeB;
-  });
+  if (options?.skipSort || journal.length <= 1) {
+    return journal;
+  }
+
+  // Precompute numeric timestamps once (O(N)) rather than parsing Date in O(N log N) comparator
+  const decorated = journal.map(entry => ({
+    entry,
+    ts: Date.parse(entry.timestamp || entry.date) || 0,
+  }));
+  decorated.sort((a, b) => a.ts - b.ts);
+  return decorated.map(d => d.entry);
 }
 
 /**

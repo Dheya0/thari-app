@@ -22,7 +22,7 @@ import ElegantDashboard from './components/ElegantDashboard';
 import TransactionList from './components/TransactionList';
 import Logo from './components/Logo';
 import { DesktopSidebar } from './components/DesktopSidebar';
-import { GlobalToast, ToastData } from './components/GlobalToast';
+import { GlobalToast, ToastData, emitGlobalToast } from './components/GlobalToast';
 
 // Lazy-loaded secondary screens & modals for instant mobile boot
 const Analytics = React.lazy(() => import('./components/Analytics'));
@@ -240,6 +240,7 @@ const App: React.FC = () => {
   const [isHydrated, setIsHydrated] = useState(initialBoot.isHydrated);
   const isHydratedRef = useRef(initialBoot.isHydrated);
   const stateRevisionRef = useRef(0);
+  const skipNextSaveStateRef = useRef<AppState | null>(null);
 
   useEffect(() => {
     stateRevisionRef.current += 1;
@@ -249,6 +250,7 @@ const App: React.FC = () => {
     // Hide Capacitor native splash immediately when app loads
     SplashScreen.hide().catch(() => {});
     let cancelled = false;
+    let bgTimerId: number | null = null;
 
     const hydrateState = async () => {
       try {
@@ -256,8 +258,9 @@ const App: React.FC = () => {
         if (cancelled) return;
 
         if (parsed && typeof parsed === 'object') {
-          // Instantly set normalized state so UI paints without waiting for migration
           const normalized = normalizeStoredState(parsed);
+          // Skip redundant immediate re-encryption write for freshly hydrated state
+          skipNextSaveStateRef.current = normalized;
           setState(normalized);
           isHydratedRef.current = true;
           setIsHydrated(true);
@@ -270,42 +273,46 @@ const App: React.FC = () => {
               }
             } catch (e) {}
           }
-          const initialRevision = stateRevisionRef.current;
 
-          // Run non-critical receipt migration in background with revision check
-          setTimeout(async () => {
-            try {
-              const migrated = await migrateStateReceipts(parsed);
-              if (!cancelled) {
-                if (stateRevisionRef.current === initialRevision) {
-                  setState(normalizeStoredState(migrated));
-                  queueSecureStateSave(STORAGE_KEY, migrated);
-                } else {
-                  // User mutations occurred during migration: safely merge only receipt paths without overwriting newer state
-                  setState(currentState => {
-                    let hasMergeChanges = false;
-                    const migTxs = Array.isArray(migrated?.transactions) ? migrated.transactions : [];
-                    const updatedTransactions = currentState.transactions.map(currTx => {
-                      const migTx = migTxs.find((t: Transaction) => t.id === currTx.id);
-                      if (migTx && migTx.receipt && migTx.receipt.receiptPath && !currTx.receipt?.receiptPath) {
-                        hasMergeChanges = true;
-                        return { ...currTx, receipt: migTx.receipt };
+          // Only schedule background receipt migration if legacy base64 receipts actually exist
+          const hasLegacyReceipts =
+            Array.isArray(parsed.transactions) &&
+            parsed.transactions.some((tx: Transaction) => Boolean(tx.receipt?.dataUrl && !tx.receipt?.receiptPath));
+
+          if (hasLegacyReceipts) {
+            const initialRevision = stateRevisionRef.current;
+            bgTimerId = window.setTimeout(async () => {
+              try {
+                const migrated = await migrateStateReceipts(parsed);
+                if (!cancelled && migrated !== parsed) {
+                  if (stateRevisionRef.current === initialRevision) {
+                    setState(normalizeStoredState(migrated));
+                  } else {
+                    setState(currentState => {
+                      let hasMergeChanges = false;
+                      const migTxs = Array.isArray(migrated?.transactions) ? migrated.transactions : [];
+                      const migMap = new Map<string, Transaction>();
+                      for (const mt of migTxs) migMap.set(mt.id, mt);
+                      const updatedTransactions = currentState.transactions.map(currTx => {
+                        const migTx = migMap.get(currTx.id);
+                        if (migTx && migTx.receipt && migTx.receipt.receiptPath && !currTx.receipt?.receiptPath) {
+                          hasMergeChanges = true;
+                          return { ...currTx, receipt: migTx.receipt };
+                        }
+                        return currTx;
+                      });
+                      if (hasMergeChanges) {
+                        return { ...currentState, transactions: updatedTransactions };
                       }
-                      return currTx;
+                      return currentState;
                     });
-                    if (hasMergeChanges) {
-                      const mergedState = { ...currentState, transactions: updatedTransactions };
-                      queueSecureStateSave(STORAGE_KEY, mergedState);
-                      return mergedState;
-                    }
-                    return currentState;
-                  });
+                  }
                 }
+              } catch (bgErr) {
+                console.warn('Background migration warning:', bgErr);
               }
-            } catch (bgErr) {
-              console.warn('Background migration warning:', bgErr);
-            }
-          }, 500);
+            }, 900);
+          }
         } else {
           isHydratedRef.current = true;
           setIsHydrated(true);
@@ -322,6 +329,7 @@ const App: React.FC = () => {
     void hydrateState();
     return () => {
       cancelled = true;
+      if (bgTimerId !== null) window.clearTimeout(bgTimerId);
     };
   }, []);
 
@@ -384,11 +392,10 @@ const App: React.FC = () => {
   const [formPrefillPerson, setFormPrefillPerson] = useState<string | undefined>(undefined);
   const [formPrefillDebtId, setFormPrefillDebtId] = useState<string | undefined>(undefined);
   const [formPrefillDebt, setFormPrefillDebt] = useState<Debt | null>(null);
-  const [globalToast, setGlobalToast] = useState<ToastData | null>(null);
   const [transactionsSubView, setTransactionsSubView] = useState<'list' | 'analytics'>('list');
 
   const showToast = useCallback((message: string, type: 'success' | 'info' | 'error' = 'info', action?: { label: string; onClick: () => void }) => {
-    setGlobalToast({
+    emitGlobalToast({
       id: `toast_${Date.now()}_${Math.random()}`,
       message,
       type,
@@ -497,14 +504,15 @@ const App: React.FC = () => {
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   useEffect(() => {
-    let showSub: any = null;
-    let hideSub: any = null;
+    const subs: any[] = [];
     let rafId = 0;
     let focusOutTimer = 0;
     let scrollTimers: number[] = [];
-    let lastKb = -1;
     let lastVvHeight = -1;
+    let lastVvTop = -1;
+    let lastActive = -1;
     let nativeKeyboardHeight = 0;
+    let fullViewportHeight = Math.max(window.innerHeight || 0, Math.round(window.visualViewport?.height || 0));
 
     const clearScrollTimers = () => {
       scrollTimers.forEach((id) => window.clearTimeout(id));
@@ -519,43 +527,107 @@ const App: React.FC = () => {
       window.dispatchEvent(new CustomEvent('thari-keyboard-state', { detail: { open, height } }));
     };
 
+    const findScrollParent = (el: HTMLElement): HTMLElement | null => {
+      let node: HTMLElement | null = el.parentElement;
+      while (node && node !== document.body) {
+        const attr = node.getAttribute('data-modal-scroller');
+        if (attr === 'true') return node;
+        const style = window.getComputedStyle(node);
+        const oy = style.overflowY;
+        if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 2) {
+          return node;
+        }
+        node = node.parentElement;
+      }
+      return null;
+    };
+
     const ensureFocusedFieldVisible = (targetEl?: HTMLElement | null) => {
       const el = (targetEl || document.activeElement) as HTMLElement | null;
       if (!el) return;
       const tag = el.tagName?.toLowerCase();
       if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') return;
+      if (tag === 'input') {
+        const inputType = (el as HTMLInputElement).type;
+        if (inputType === 'checkbox' || inputType === 'radio' || inputType === 'file') return;
+      }
 
       const scrollIntoVisibleArea = () => {
         if (document.activeElement !== el) return;
-        const rect = el.getBoundingClientRect();
-        const visibleHeight = window.visualViewport?.height || Math.max(240, window.innerHeight - nativeKeyboardHeight);
-        // If input is clipped by top header or covered by keyboard/sticky footer, center it smoothly
-        if (rect.bottom > visibleHeight - 36 || rect.top < 64) {
-          try {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-          } catch {
-            el.scrollIntoView(false);
+        // Keep root page anchored at 0 when a modal is open so iOS WKWebView never drifts fixed sheets
+        if (document.querySelector('.thari-modal-backdrop') && (window.scrollY > 0 || document.documentElement.scrollTop > 0)) {
+          window.scrollTo(0, 0);
+        }
+
+        const vvTop = window.visualViewport?.offsetTop || 0;
+        const currentVv = window.visualViewport?.height || window.innerHeight;
+        const osAlreadyResized = currentVv < fullViewportHeight - 80 || window.innerHeight < fullViewportHeight - 80;
+        const visibleHeight = osAlreadyResized
+          ? currentVv
+          : (nativeKeyboardHeight > 0 ? Math.max(240, fullViewportHeight - nativeKeyboardHeight) : currentVv);
+        const vvBottom = vvTop + visibleHeight;
+
+        const scroller = findScrollParent(el);
+        const elRect = el.getBoundingClientRect();
+
+        if (scroller) {
+          const sRect = scroller.getBoundingClientRect();
+          const safeTop = Math.max(sRect.top, vvTop) + 12;
+          const safeBottom = Math.min(sRect.bottom, vvBottom) - 18;
+          if (elRect.bottom > safeBottom) {
+            scroller.scrollBy({ top: elRect.bottom - safeBottom + 14, behavior: 'smooth' });
+          } else if (elRect.top < safeTop) {
+            scroller.scrollBy({ top: elRect.top - safeTop - 12, behavior: 'smooth' });
+          }
+        } else {
+          const safeBottom = vvBottom - 36;
+          if (elRect.bottom > safeBottom || elRect.top < vvTop + 60) {
+            try {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+            } catch {
+              el.scrollIntoView(false);
+            }
           }
         }
       };
 
       clearScrollTimers();
-      scrollTimers.push(window.setTimeout(scrollIntoVisibleArea, 120));
-      scrollTimers.push(window.setTimeout(scrollIntoVisibleArea, 340));
+      scrollTimers.push(window.setTimeout(scrollIntoVisibleArea, 60));
+      scrollTimers.push(window.setTimeout(scrollIntoVisibleArea, 200));
+      scrollTimers.push(window.setTimeout(scrollIntoVisibleArea, 400));
     };
 
-    const setViewportCssVars = (kbHeight: number, vvHeight: number, active: boolean) => {
-      const safeKb = Math.max(0, Math.round(kbHeight));
+    const setViewportCssVars = (vvHeight: number, vvOffsetTop: number, active: boolean) => {
       const safeVv = Math.max(240, Math.round(vvHeight));
-      if (safeKb !== lastKb) {
-        lastKb = safeKb;
-        document.documentElement.style.setProperty('--keyboard-inset', `${safeKb}px`);
-        document.documentElement.style.setProperty('--keyboard-active', active ? '1' : '0');
-      }
+      const safeTop = Math.max(0, Math.round(vvOffsetTop));
+      const activeNum = active ? 1 : 0;
+
       if (safeVv !== lastVvHeight) {
         lastVvHeight = safeVv;
         document.documentElement.style.setProperty('--visual-viewport-height', `${safeVv}px`);
       }
+      if (safeTop !== lastVvTop) {
+        lastVvTop = safeTop;
+        document.documentElement.style.setProperty('--vv-offset-top', `${safeTop}px`);
+      }
+      if (activeNum !== lastActive) {
+        lastActive = activeNum;
+        document.documentElement.style.setProperty('--keyboard-active', String(activeNum));
+        document.documentElement.style.setProperty('--keyboard-inset', '0px');
+      }
+    };
+
+    const getEstimatedVisibleHeight = (kbHeight: number): { height: number; offsetTop: number } => {
+      const offsetTop = window.visualViewport ? Math.max(0, window.visualViewport.offsetTop) : 0;
+      const currentVv = window.visualViewport?.height || window.innerHeight;
+      const osResized = currentVv < fullViewportHeight - 80 || window.innerHeight < fullViewportHeight - 80;
+      if (osResized) {
+        return { height: currentVv, offsetTop };
+      }
+      if (kbHeight > 0) {
+        return { height: Math.max(240, fullViewportHeight - kbHeight), offsetTop };
+      }
+      return { height: currentVv, offsetTop };
     };
 
     if (NativeKeyboard.isAvailable()) {
@@ -567,40 +639,61 @@ const App: React.FC = () => {
       NativeKeyboard.addListener('keyboardWillShow', (info) => {
         const kh = info?.keyboardHeight || 280;
         nativeKeyboardHeight = kh;
-        const vv = window.visualViewport?.height;
-        // On Capacitor body-resize mode, innerHeight may already shrink; pick the smaller safe height
-        const effectiveVv = vv ? Math.min(vv, Math.max(240, window.innerHeight)) : Math.max(240, window.innerHeight - kh);
-        // Only apply bottom inset if the layout viewport did not already shrink by keyboardHeight
-        const layoutDiff = window.visualViewport ? Math.max(0, window.innerHeight - window.visualViewport.height) : kh;
-        const effectiveInset = layoutDiff > 60 ? layoutDiff : (window.innerHeight > effectiveVv + 60 ? kh : 0);
-        setViewportCssVars(effectiveInset, effectiveVv, true);
+        const { height, offsetTop } = getEstimatedVisibleHeight(kh);
+        setViewportCssVars(height, offsetTop, true);
         emitKeyboardState(true, kh);
         ensureFocusedFieldVisible();
-      }).then(s => { showSub = s; }).catch(() => {});
+      }).then(s => { subs.push(s); }).catch(() => {});
+
+      NativeKeyboard.addListener('keyboardDidShow', (info) => {
+        const kh = info?.keyboardHeight || nativeKeyboardHeight || 280;
+        nativeKeyboardHeight = kh;
+        const { height, offsetTop } = getEstimatedVisibleHeight(kh);
+        setViewportCssVars(height, offsetTop, true);
+        emitKeyboardState(true, kh);
+        ensureFocusedFieldVisible();
+      }).then(s => { subs.push(s); }).catch(() => {});
 
       NativeKeyboard.addListener('keyboardWillHide', () => {
         nativeKeyboardHeight = 0;
         const vvHeight = window.visualViewport?.height || window.innerHeight;
-        setViewportCssVars(0, vvHeight, false);
+        setViewportCssVars(vvHeight, 0, false);
         emitKeyboardState(false, 0);
-      }).then(s => { hideSub = s; }).catch(() => {});
+      }).then(s => { subs.push(s); }).catch(() => {});
+
+      NativeKeyboard.addListener('keyboardDidHide', () => {
+        nativeKeyboardHeight = 0;
+        const vvHeight = window.visualViewport?.height || window.innerHeight;
+        fullViewportHeight = Math.max(fullViewportHeight, window.innerHeight, vvHeight);
+        setViewportCssVars(vvHeight, 0, false);
+        emitKeyboardState(false, 0);
+      }).then(s => { subs.push(s); }).catch(() => {});
     }
 
     const applyViewportMetrics = () => {
       rafId = 0;
       if (window.visualViewport) {
         const vvHeight = Math.round(window.visualViewport.height);
-        const offsetTop = Math.round(window.visualViewport.offsetTop || 0);
-        const diff = Math.max(0, Math.round(window.innerHeight - vvHeight - offsetTop));
-        const active = diff > 120 || nativeKeyboardHeight > 0;
-        const inset = diff > 60 ? diff : 0;
-        setViewportCssVars(inset, vvHeight, active);
-        emitKeyboardState(active, active ? (inset || nativeKeyboardHeight) : 0);
+        const offsetTop = Math.max(0, Math.round(window.visualViewport.offsetTop || 0));
+        const diffFromFull = Math.max(0, Math.round(fullViewportHeight - vvHeight - offsetTop));
+        const diffFromInner = Math.max(0, Math.round(window.innerHeight - vvHeight - offsetTop));
+        const active = diffFromFull > 110 || diffFromInner > 110 || nativeKeyboardHeight > 0;
+
+        if (!active) {
+          fullViewportHeight = Math.max(fullViewportHeight, window.innerHeight, vvHeight);
+        }
+
+        const effective = getEstimatedVisibleHeight(active ? nativeKeyboardHeight : 0);
+        setViewportCssVars(effective.height, effective.offsetTop, active);
+        emitKeyboardState(active, active ? (nativeKeyboardHeight || diffFromInner || diffFromFull) : 0);
         if (active) {
           ensureFocusedFieldVisible();
         }
       } else {
-        setViewportCssVars(0, window.innerHeight, nativeKeyboardHeight > 0);
+        if (nativeKeyboardHeight === 0) {
+          fullViewportHeight = Math.max(fullViewportHeight, window.innerHeight);
+        }
+        setViewportCssVars(window.innerHeight, 0, nativeKeyboardHeight > 0);
       }
     };
 
@@ -626,9 +719,9 @@ const App: React.FC = () => {
       if (tag === 'input' || tag === 'textarea' || tag === 'select') {
         if (isTouchDevice) {
           window.clearTimeout(focusOutTimer);
-          emitKeyboardState(true, lastKb > 0 ? lastKb : nativeKeyboardHeight);
-          ensureFocusedFieldVisible(target);
+          emitKeyboardState(true, nativeKeyboardHeight);
         }
+        ensureFocusedFieldVisible(target);
       }
     };
 
@@ -640,10 +733,10 @@ const App: React.FC = () => {
         if (activeTag !== 'input' && activeTag !== 'textarea' && activeTag !== 'select') {
           nativeKeyboardHeight = 0;
           const vvHeight = window.visualViewport?.height || window.innerHeight;
-          setViewportCssVars(0, vvHeight, false);
+          setViewportCssVars(vvHeight, 0, false);
           emitKeyboardState(false, 0);
         }
-      }, 150);
+      }, 160);
     };
 
     window.addEventListener('focusin', handleFocusIn, { passive: true });
@@ -655,8 +748,9 @@ const App: React.FC = () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       window.clearTimeout(focusOutTimer);
       clearScrollTimers();
-      if (showSub?.remove) showSub.remove();
-      if (hideSub?.remove) hideSub.remove();
+      subs.forEach(s => {
+        if (s?.remove) s.remove();
+      });
       window.removeEventListener('resize', scheduleViewportUpdate);
       window.visualViewport?.removeEventListener('resize', scheduleViewportUpdate);
       window.visualViewport?.removeEventListener('scroll', scheduleViewportUpdate);
@@ -811,6 +905,10 @@ const App: React.FC = () => {
     if (!isHydrated) return;
     if (!hasSkippedInitialSaveRef.current) {
       hasSkippedInitialSaveRef.current = true;
+      return;
+    }
+    if (skipNextSaveStateRef.current === state) {
+      skipNextSaveStateRef.current = null;
       return;
     }
     queueSecureStateSave(STORAGE_KEY, state);
@@ -2323,6 +2421,8 @@ const App: React.FC = () => {
                     onOpenSettings={() => setActiveTab('settings')}
                     onOpenReports={() => setShowReportModal(true)}
                     walletSummaries={totals.walletSummaries}
+                    growthRate={totals.growthRate}
+                    growthComparisonText={totals.growthComparisonText}
                   />
                 )}
 
@@ -2916,7 +3016,7 @@ const App: React.FC = () => {
         </AnimatePresence>
         </React.Suspense>
 
-        <GlobalToast toast={globalToast} onDismiss={() => setGlobalToast(null)} />
+        <GlobalToast />
         </div>
       </div>
     </div>

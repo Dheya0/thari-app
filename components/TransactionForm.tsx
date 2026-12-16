@@ -239,7 +239,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
     return evaluateMathExpression(amount);
   }, [amount, activeTab]);
 
-  const [showCalculatorBar, setShowCalculatorBar] = useState<boolean>(true);
+  const [showCalculatorBar, setShowCalculatorBar] = useState<boolean>(false);
 
   const applyMathResult = () => {
     if (mathEvaluation.result !== null && !isNaN(mathEvaluation.result)) {
@@ -745,96 +745,96 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
   );
 
   const headerSwitcher = (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       {/* UNIFIED SEGMENTED TYPE SWITCHER */}
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 p-1 bg-[#0A0D10] rounded-2xl border border-white/[0.08]">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 p-1 bg-[#0A0D10] rounded-xl border border-white/[0.08]">
         <button
           type="button"
           onClick={() => handleTabChange('expense')}
-          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+          className={`min-w-0 min-h-[34px] py-1.5 px-1 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
             activeTab === 'expense'
               ? 'bg-[#C98387] text-[#0A0D10] shadow-sm'
               : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
           }`}
         >
-          <ArrowDownLeft size={13} />
+          <ArrowDownLeft size={12} />
           <span className="truncate">{t.expenses || 'مصروف'}</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleTabChange('income')}
-          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+          className={`min-w-0 min-h-[34px] py-1.5 px-1 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
             activeTab === 'income'
               ? 'bg-[#8EB9A7] text-[#0A0D10] shadow-sm'
               : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
           }`}
         >
-          <ArrowUpRight size={13} />
+          <ArrowUpRight size={12} />
           <span className="truncate">{t.income || 'دخل'}</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleTabChange('transfer')}
-          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+          className={`min-w-0 min-h-[34px] py-1.5 px-1 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
             activeTab === 'transfer'
               ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
               : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
           }`}
         >
-          <ArrowLeftRight size={13} />
+          <ArrowLeftRight size={12} />
           <span className="truncate">{t.transfer || 'تحويل'}</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleTabChange('debt')}
-          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+          className={`min-w-0 min-h-[34px] py-1.5 px-1 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
             activeTab === 'debt'
               ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
               : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
           }`}
         >
-          <Coins size={13} />
+          <Coins size={12} />
           <span className="truncate">{t.debts || 'ديون'}</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleTabChange('adjustment')}
-          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+          className={`min-w-0 min-h-[34px] py-1.5 px-1 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
             activeTab === 'adjustment'
               ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
               : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
           }`}
         >
-          <Scale size={13} />
+          <Scale size={12} />
           <span className="truncate">{t.adjustment || 'تسوية'}</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleTabChange('history')}
-          className={`min-w-0 min-h-[38px] py-2 px-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1 ${
+          className={`min-w-0 min-h-[34px] py-1.5 px-1 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
             activeTab === 'history'
               ? 'bg-[#D9B978] text-[#0A0D10] shadow-sm'
               : 'text-[#F4F1EA]/70 hover:text-[#F4F1EA] hover:bg-white/5'
           }`}
           title={language === 'ar' ? 'سجل العمليات والتعديل' : 'History / Edit'}
         >
-          <Edit3 size={13} />
+          <Edit3 size={12} />
           <span className="truncate">{language === 'ar' ? 'السجل' : 'Log'}</span>
         </button>
       </div>
 
       {/* DEBT SUB-MODE SWITCHER (WHEN DEBT TAB IS ACTIVE) */}
       {activeTab === 'debt' && (
-        <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#0A0D10] rounded-xl border border-white/[0.08]">
+        <div className="grid grid-cols-3 gap-1 p-1 bg-[#0A0D10] rounded-xl border border-white/[0.08]">
           <button
             type="button"
             onClick={() => setDebtSubMode('to_me')}
-            className={`min-h-[36px] py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
+            className={`min-h-[34px] py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
               debtSubMode === 'to_me'
                 ? 'bg-[#8EB9A7]/20 text-[#8EB9A7] border border-[#8EB9A7]/40'
                 : 'text-[#F4F1EA]/65 hover:text-[#F4F1EA]'
@@ -847,7 +847,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
           <button
             type="button"
             onClick={() => setDebtSubMode('on_me')}
-            className={`min-h-[36px] py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
+            className={`min-h-[34px] py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
               debtSubMode === 'on_me'
                 ? 'bg-[#D9B978]/20 text-[#D9B978] border border-[#D9B978]/40'
                 : 'text-[#F4F1EA]/65 hover:text-[#F4F1EA]'
@@ -860,7 +860,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
           <button
             type="button"
             onClick={() => setDebtSubMode('repayment')}
-            className={`min-h-[36px] py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
+            className={`min-h-[34px] py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
               debtSubMode === 'repayment'
                 ? 'bg-[#D9B978]/20 text-[#D9B978] border border-[#D9B978]/40'
                 : 'text-[#F4F1EA]/65 hover:text-[#F4F1EA]'
@@ -875,39 +875,37 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
   );
 
   const stickyFooter = activeTab !== 'history' ? (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        {(initialData || (isEditingExisting && selectedTxForEdit)) && onDelete && (
-          <button
-            type="button"
-            onClick={() => setShowDeleteConfirm(true)}
-            className="min-h-[48px] px-3.5 rounded-2xl font-bold text-xs text-[#C98387] bg-[#C98387]/12 hover:bg-[#C98387]/20 border border-[#C98387]/30 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 shrink-0"
-            title={t.deleteTransaction || 'حذف المعاملة'}
-          >
-            <Trash2 size={16} />
-            <span className="hidden xs:inline">{language === 'ar' ? 'حذف' : 'Delete'}</span>
-          </button>
-        )}
-
+    <div className="flex items-center gap-2">
+      {(initialData || (isEditingExisting && selectedTxForEdit)) && onDelete && (
         <button
-          type="submit"
-          form="thari-tx-form"
-          disabled={isSubmitting || (activeTab === 'debt' && debtSubMode === 'repayment' && activeDebts.length === 0)}
-          className="flex-1 min-h-[48px] py-3 px-4 rounded-2xl font-black text-sm transition-all duration-150 shadow-md active:scale-[0.99] disabled:opacity-45 flex items-center justify-center gap-2 bg-[#D9B978] hover:bg-[#E2C68B] text-[#0A0D10]"
+          type="button"
+          onClick={() => setShowDeleteConfirm(true)}
+          className="min-h-[44px] px-3 rounded-xl font-bold text-xs text-[#C98387] bg-[#C98387]/12 hover:bg-[#C98387]/20 border border-[#C98387]/30 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 shrink-0"
+          title={t.deleteTransaction || 'حذف المعاملة'}
         >
-          <Check size={18} strokeWidth={3} />
-          <span>
-            {initialData || isEditingExisting ? (t.saveChangesInLedger || 'حفظ التعديلات في القيود') :
-             activeTab === 'expense' ? (t.recordExpenseLedger || 'تسجيل المصروف') :
-             activeTab === 'income' ? (t.recordIncomeLedger || 'إيداع الدخل') :
-             activeTab === 'transfer' ? (t.executeTransferLedger || 'تنفيذ التحويل المالي') :
-             debtSubMode === 'to_me' ? (t.recordDebtLedger || 'قيد الدين والمستحق') :
-             debtSubMode === 'on_me' ? (t.recordLiabilityLedger || 'قيد الالتزام المالي') :
-             debtSubMode === 'repayment' ? (t.recordRepaymentLedger || 'تسجيل دفعة السداد') :
-             (t.confirmBalanceAdjustmentLedger || 'تأكيد تسوية الرصيد')}
-          </span>
+          <Trash2 size={15} />
+          <span className="hidden xs:inline">{language === 'ar' ? 'حذف' : 'Delete'}</span>
         </button>
-      </div>
+      )}
+
+      <button
+        type="submit"
+        form="thari-tx-form"
+        disabled={isSubmitting || (activeTab === 'debt' && debtSubMode === 'repayment' && activeDebts.length === 0)}
+        className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl font-black text-sm transition-all duration-150 shadow-md active:scale-[0.99] disabled:opacity-45 flex items-center justify-center gap-2 bg-[#D9B978] hover:bg-[#E2C68B] text-[#0A0D10]"
+      >
+        <Check size={17} strokeWidth={3} />
+        <span>
+          {initialData || isEditingExisting ? (t.saveChangesInLedger || 'حفظ التعديلات في القيود') :
+           activeTab === 'expense' ? (t.recordExpenseLedger || 'تسجيل المصروف') :
+           activeTab === 'income' ? (t.recordIncomeLedger || 'إيداع الدخل') :
+           activeTab === 'transfer' ? (t.executeTransferLedger || 'تنفيذ التحويل المالي') :
+           debtSubMode === 'to_me' ? (t.recordDebtLedger || 'قيد الدين والمستحق') :
+           debtSubMode === 'on_me' ? (t.recordLiabilityLedger || 'قيد الالتزام المالي') :
+           debtSubMode === 'repayment' ? (t.recordRepaymentLedger || 'تسجيل دفعة السداد') :
+           (t.confirmBalanceAdjustmentLedger || 'تأكيد تسوية الرصيد')}
+        </span>
+      </button>
     </div>
   ) : undefined;
 
@@ -917,19 +915,19 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
         isOpen={true}
         onClose={onClose}
         title={modalTitle}
-        subtitle={language === 'ar' ? 'نموذج موحد وسريع للقيود المحاسبية' : 'Unified financial ledger form'}
+        subtitle={language === 'ar' ? 'نموذج موحد وسريع للقيود' : 'Unified ledger form'}
         icon={modalIcon}
         headerExtra={headerSwitcher}
         footer={stickyFooter}
-        size="lg"
+        size="md"
         zIndexClass="z-[99999]"
         bodyClassName="bg-[#0A0D10]"
         language={language === 'en' ? 'en' : 'ar'}
       >
         {/* ERROR BANNER */}
         {errorMessage && (
-          <div className="mb-3.5 p-3 bg-[#C98387]/15 border border-[#C98387]/35 rounded-2xl flex items-center gap-2.5 text-[#C98387] text-xs font-bold">
-            <AlertCircle size={16} className="shrink-0" />
+          <div className="mb-3 p-2.5 bg-[#C98387]/15 border border-[#C98387]/35 rounded-xl flex items-center gap-2 text-[#C98387] text-xs font-bold">
+            <AlertCircle size={15} className="shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
@@ -940,7 +938,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             id="thari-tx-form"
             ref={formRef}
             onSubmit={handleSubmit}
-            className="space-y-4"
+            className="space-y-3"
           >
             {/* Travel Mode Prominent Exchange Rate Banner */}
             {isTravelMode && (() => {
@@ -970,9 +968,9 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
 
             {/* UNIFIED AMOUNT & CURRENCY BOX */}
             {activeTab !== 'adjustment' && (
-              <div className="p-3.5 sm:p-4 bg-[#11161C] rounded-2xl border border-white/[0.08] space-y-2.5">
+              <div className="p-3 bg-[#11161C] rounded-2xl border border-white/[0.08] space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-[#B8C1CC] block">
+                  <label className="text-[11px] font-bold text-[#B8C1CC] block">
                     {activeTab === 'expense' ? (t.expenseAmountAndCurrency || 'مبلغ المصروف والعملة') :
                      activeTab === 'income' ? (t.incomeAmountAndCurrency || 'مبلغ الدخل والعملة') :
                      activeTab === 'transfer' ? (t.amountToTransfer || 'المبلغ المراد تحويله') :
@@ -981,13 +979,13 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                      (t.repaymentAmount || 'مبلغ الدفعة المسددة')}
                   </label>
                   {isEditingExisting && (
-                    <span className="text-[11px] text-[#D9B978] bg-[#D9B978]/15 px-2 py-0.5 rounded-lg font-bold">
+                    <span className="text-[10px] text-[#D9B978] bg-[#D9B978]/15 px-2 py-0.5 rounded-lg font-bold">
                       {language === 'ar' ? 'تعديل قيد سابق' : 'Editing existing'}
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 bg-[#0A0D10] border border-white/10 focus-within:border-[#D9B978]/70 focus-within:ring-2 focus-within:ring-[#D9B978]/15 rounded-2xl px-3 py-1.5 transition-all">
+                <div className="flex items-center gap-2 bg-[#0A0D10] border border-white/10 focus-within:border-[#D9B978]/70 focus-within:ring-2 focus-within:ring-[#D9B978]/15 rounded-xl px-2.5 py-1 transition-all">
                   <input
                     ref={primaryInputRef}
                     type="text"
@@ -997,13 +995,13 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                     autoCorrect="off"
                     autoCapitalize="off"
                     spellCheck={false}
-                    enterKeyHint="done"
+                    enterKeyHint="next"
                     required
                     placeholder="0.00"
                     value={amount}
                     onKeyDown={handleKeyDownPreventEnter}
                     onChange={(e) => handleAmountChange(e.target.value)}
-                    className={`flex-1 min-w-0 bg-transparent py-2 text-2xl sm:text-3xl font-black text-left focus:outline-none placeholder-[#55606E] font-numeric tabular-nums ${
+                    className={`flex-1 min-w-0 bg-transparent py-1.5 text-xl sm:text-2xl font-black text-left focus:outline-none placeholder-[#55606E] font-numeric tabular-nums ${
                       activeTab === 'expense' ? 'text-[#C98387]' :
                       activeTab === 'income' ? 'text-[#8EB9A7]' :
                       'text-[#D9B978]'
@@ -1081,28 +1079,47 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                   </div>
                 )}
 
-                {/* INTERACTIVE FINANCIAL CALCULATOR BAR */}
-                <div className="space-y-2 pt-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-[#F4F1EA]/60 flex items-center gap-1">
-                      <Calculator size={11} className="text-[#D9B978]" />
-                      {language === 'ar' ? 'شريط الحاسبة والعمليات المباشرة' : 'Quick Math & Calculator'}
-                    </span>
+                {/* COMPACT QUICK ACTIONS & OPTIONAL CALCULATOR TOGGLE */}
+                <div className="space-y-1.5 pt-0.5">
+                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
                     <button
                       type="button"
                       onClick={() => setShowCalculatorBar(!showCalculatorBar)}
-                      className="text-[10px] text-[#D9B978] hover:underline font-bold px-2.5 py-1.5 rounded-lg hover:bg-[#D9B978]/10 min-h-[36px] flex items-center"
+                      className={`px-2 py-1 min-h-[30px] rounded-lg text-[10px] font-black border shrink-0 active:scale-95 transition-all flex items-center gap-1 ${
+                        showCalculatorBar
+                          ? 'bg-[#D9B978] text-[#0A0D10] border-[#D9B978]'
+                          : 'bg-[#171D24] text-[#D9B978] border-[#D9B978]/30'
+                      }`}
                     >
-                      {showCalculatorBar ? (language === 'ar' ? 'إخفاء' : 'Hide') : (language === 'ar' ? 'إظهار الحاسبة' : 'Show Calc')}
+                      <Calculator size={11} />
+                      <span>{showCalculatorBar ? (language === 'ar' ? 'إخفاء الحاسبة' : 'Hide Calc') : (language === 'ar' ? 'حاسبة' : 'Calc')}</span>
+                    </button>
+                    {[50, 100, 500, 1000].map(inc => (
+                      <button
+                        key={inc}
+                        type="button"
+                        onClick={() => addQuickAmount(inc)}
+                        className="px-2 py-1 min-h-[30px] rounded-lg bg-[#171D24] hover:bg-[#D9B978]/20 text-[#D9B978] text-[10px] font-bold border border-[#D9B978]/20 shrink-0 active:scale-95 transition-all"
+                      >
+                        +{inc}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => appendMathOp('+ 15%')}
+                      className="px-2 py-1 min-h-[30px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[10px] font-black border border-amber-500/30 shrink-0 active:scale-95 transition-all"
+                      title={language === 'ar' ? 'إضافة ضريبة 15%' : 'Add 15% VAT'}
+                    >
+                      +15%
                     </button>
                   </div>
 
                   {showCalculatorBar && (
-                    <div className="grid grid-cols-4 xs:grid-cols-7 gap-1.5 p-1.5 bg-[#0A0D10] rounded-xl border border-[#D9B978]/20">
+                    <div className="grid grid-cols-7 gap-1 p-1 bg-[#0A0D10] rounded-xl border border-[#D9B978]/20">
                       <button
                         type="button"
                         onClick={() => appendMathOp('+')}
-                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
+                        className="min-h-[34px] py-1 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
                         title={language === 'ar' ? 'جمع (+)' : 'Add (+)'}
                       >
                         +
@@ -1110,7 +1127,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => appendMathOp('-')}
-                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
+                        className="min-h-[34px] py-1 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
                         title={language === 'ar' ? 'طرح (-)' : 'Subtract (-)'}
                       >
                         -
@@ -1118,7 +1135,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => appendMathOp('*')}
-                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
+                        className="min-h-[34px] py-1 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
                         title={language === 'ar' ? 'ضرب (×)' : 'Multiply (×)'}
                       >
                         ×
@@ -1126,7 +1143,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => appendMathOp('/')}
-                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
+                        className="min-h-[34px] py-1 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
                         title={language === 'ar' ? 'قسمة (÷)' : 'Divide (÷)'}
                       >
                         ÷
@@ -1134,8 +1151,8 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => appendMathOp('%')}
-                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
-                        title={language === 'ar' ? 'نسبة مئوية (%) مثل 15% ضريبة' : 'Percent (%)'}
+                        className="min-h-[34px] py-1 rounded-lg bg-[#171D24] hover:bg-[#D9B978]/25 text-[#D9B978] text-sm font-black active:scale-95 transition-all border border-[#D9B978]/30 flex items-center justify-center"
+                        title={language === 'ar' ? 'نسبة مئوية (%)' : 'Percent (%)'}
                       >
                         %
                       </button>
@@ -1143,7 +1160,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                         type="button"
                         onClick={applyMathResult}
                         disabled={!mathEvaluation.isValid || mathEvaluation.result === null}
-                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-[#D9B978] disabled:opacity-30 disabled:pointer-events-none text-[#0A0D10] text-sm font-black active:scale-95 transition-all border border-[#D9B978] flex items-center justify-center shadow-xs"
+                        className="min-h-[34px] py-1 rounded-lg bg-[#D9B978] disabled:opacity-30 disabled:pointer-events-none text-[#0A0D10] text-sm font-black active:scale-95 transition-all border border-[#D9B978] flex items-center justify-center"
                         title={language === 'ar' ? 'تطبيق الناتج (=)' : 'Calculate (=)'}
                       >
                         =
@@ -1151,45 +1168,13 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                       <button
                         type="button"
                         onClick={() => setAmount('')}
-                        className="min-h-[38px] py-1.5 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-black active:scale-95 transition-all border border-rose-500/30 flex items-center justify-center"
+                        className="min-h-[34px] py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-black active:scale-95 transition-all border border-rose-500/30 flex items-center justify-center"
                         title={language === 'ar' ? 'مسح (C)' : 'Clear (C)'}
                       >
                         C
                       </button>
                     </div>
                   )}
-
-                  {/* Quick amount increment pills */}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5 py-0.5">
-                    {[50, 100, 500, 1000].map(inc => (
-                      <button
-                        key={inc}
-                        type="button"
-                        onClick={() => addQuickAmount(inc)}
-                        className="px-2.5 py-1.5 min-h-[32px] rounded-lg bg-[#171D24] hover:bg-[#D9B978]/20 text-[#D9B978] text-[11px] font-bold border border-[#D9B978]/25 shrink-0 active:scale-95 transition-all"
-                      >
-                        +{inc}
-                      </button>
-                    ))}
-                    {/* Common Tax Shortcuts (e.g. +15% VAT) */}
-                    <button
-                      type="button"
-                      onClick={() => appendMathOp('+ 15%')}
-                      className="px-2.5 py-1.5 min-h-[32px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-black border border-amber-500/30 shrink-0 active:scale-95 transition-all"
-                      title={language === 'ar' ? 'إضافة ضريبة 15%' : 'Add 15% VAT'}
-                    >
-                      +15% {language === 'ar' ? 'ضريبة' : 'VAT'}
-                    </button>
-                    {amount && (
-                      <button
-                        type="button"
-                        onClick={() => setAmount('')}
-                        className="px-2 py-1.5 min-h-[32px] rounded-lg bg-[#C98387]/15 hover:bg-[#C98387]/25 text-[#C98387] text-[11px] font-bold border border-[#C98387]/30 shrink-0 active:scale-95 transition-all"
-                      >
-                        {language === 'ar' ? 'مسح' : 'Clear'}
-                      </button>
-                    )}
-                  </div>
                 </div>
               </div>
             )}
@@ -1310,12 +1295,12 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
 
             {/* CATEGORIES GRID (EXPENSE & INCOME) */}
             {(activeTab === 'expense' || activeTab === 'income') && (
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label className="text-[11px] font-bold text-[#F4F1EA]/70 flex items-center gap-1.5">
                   <Tag size={13} className={activeTab === 'expense' ? 'text-[#C98387]' : 'text-[#8EB9A7]'} />
                   <span>{activeTab === 'expense' ? (t.expenseCategory || 'تصنيف المصروف:') : (t.incomeSourceCategory || 'مصدر / تصنيف الدخل:')}</span>
                 </label>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-36 overflow-y-auto custom-scrollbar p-0.5">
+                <div className="grid grid-cols-4 gap-1.5 max-h-28 overflow-y-auto custom-scrollbar p-0.5">
                   {categories.filter(c => c.type === activeTab).map(cat => {
                     const isSelected = categoryId === cat.id;
                     return (
@@ -1323,7 +1308,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                         key={cat.id}
                         type="button"
                         onClick={() => setCategoryId(cat.id)}
-                        className={`p-2 rounded-2xl border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-all text-center ${
+                        className={`p-1.5 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-0.5 transition-all text-center ${
                           isSelected 
                             ? activeTab === 'expense' 
                               ? 'bg-[#C98387]/20 text-[#C98387] border-[#C98387] ring-1 ring-[#C98387]' 
@@ -1332,7 +1317,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                         }`}
                       >
                         <span className={isSelected ? (activeTab === 'expense' ? 'text-[#C98387]' : 'text-[#8EB9A7]') : 'text-[#D9B978]/80'}>
-                          {getIcon(cat.icon, 16)}
+                          {getIcon(cat.icon, 15)}
                         </span>
                         <span className="text-[10px] truncate max-w-full">{cat.name}</span>
                       </button>

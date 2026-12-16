@@ -12,6 +12,16 @@ function escapeCSV(val: any): string {
   return str;
 }
 
+function escHtml(val: unknown): string {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Builds a structured, multi-section CSV file for Excel supporting all 6 report types
  */
@@ -550,7 +560,7 @@ export function buildExcelReportHTML(model: ReportModel): string {
     goals,
   } = model;
 
-  const baseSymbol = scope.baseCurrency.symbol;
+  const baseSymbol = escHtml(scope.baseCurrency.symbol);
   const isSummary = reportType === 'summary';
 
   const typeTitles: Record<ReportType, string> = {
@@ -568,7 +578,7 @@ export function buildExcelReportHTML(model: ReportModel): string {
 <html dir="rtl" lang="ar">
 <head>
 <meta charset="UTF-8">
-<title>تقرير ثري المالي - ${metadata.reportId}</title>
+<title>تقرير ثري المالي - ${escHtml(metadata.reportId)}</title>
 <style>
   body { font-family: Tahoma, Arial, sans-serif; direction: rtl; color: #1e293b; padding: 20px; background: #ffffff; }
   h1 { color: #1e3a8a; font-size: 16pt; border-bottom: 2px solid #3b82f6; padding-bottom: 8px; margin-bottom: 15px; }
@@ -582,32 +592,32 @@ export function buildExcelReportHTML(model: ReportModel): string {
 </style>
 </head>
 <body>
-  <h1>تطبيق ثـري المالي - ${reportTitleAr}</h1>
+  <h1>تطبيق ثـري المالي - ${escHtml(reportTitleAr)}</h1>
   
   <table class="meta-table">
     <tr>
       <td>معرف التقرير:</td>
-      <td class="val">${metadata.reportId}</td>
+      <td class="val">${escHtml(metadata.reportId)}</td>
       <td>البصمة الرقمية:</td>
-      <td class="val">${metadata.fingerprint}</td>
+      <td class="val">${escHtml(metadata.fingerprint)}</td>
     </tr>
     <tr>
       <td>صاحب الحساب:</td>
-      <td class="val">${account.name} (${account.accountTypeAr})</td>
+      <td class="val">${escHtml(account.name)} (${escHtml(account.accountTypeAr)})</td>
       <td>تاريخ الإصدار:</td>
-      <td class="val">${metadata.generatedAtFormattedAr} - ${metadata.generatedTimeFormattedAr}</td>
+      <td class="val">${escHtml(metadata.generatedAtFormattedAr)} - ${escHtml(metadata.generatedTimeFormattedAr)}</td>
     </tr>
     <tr>
       <td>نطاق المحافظ المحددة:</td>
-      <td class="val">${(scope.selectedWallets && scope.selectedWallets.length > 0) ? scope.selectedWallets.map(w => `${w.name} (${w.currencyCode})`).join('، ') : (scope.walletNameAr || 'كافة المحافظ')}</td>
+      <td class="val">${(scope.selectedWallets && scope.selectedWallets.length > 0) ? scope.selectedWallets.map(w => `${escHtml(w.name)} (${escHtml(w.currencyCode)})`).join('، ') : escHtml(scope.walletNameAr || 'كافة المحافظ')}</td>
       <td>العملات قيد التقرير:</td>
-      <td class="val">${(scope.currenciesInScope && scope.currenciesInScope.length > 0) ? scope.currenciesInScope.map(c => `${c.code} (${c.symbol})`).join('، ') : (scope.currencyFilter || 'كافة العملات')}</td>
+      <td class="val">${(scope.currenciesInScope && scope.currenciesInScope.length > 0) ? scope.currenciesInScope.map(c => `${escHtml(c.code)} (${escHtml(c.symbol)})`).join('، ') : escHtml(scope.currencyFilter || 'كافة العملات')}</td>
     </tr>
     <tr>
       <td>عملة التقييم الموحدة:</td>
-      <td class="val">${scope.baseCurrency.code} (${scope.baseCurrency.symbol})</td>
+      <td class="val">${escHtml(scope.baseCurrency.code)} (${baseSymbol})</td>
       <td>فترة التقرير:</td>
-      <td class="val">${scope.periodLabelAr}</td>
+      <td class="val">${escHtml(scope.periodLabelAr)}</td>
     </tr>
   </table>
 
@@ -664,12 +674,12 @@ export function buildExcelReportHTML(model: ReportModel): string {
     </tr>
     ${budgets.map(b => `
     <tr>
-      <td><b>${b.categoryName}</b></td>
+      <td><b>${escHtml(b.categoryName)}</b></td>
       <td>${Math.round(b.budgetAmount).toLocaleString()} ${baseSymbol}</td>
       <td style="color: ${b.isOverBudget ? '#be123c' : '#0f172a'}; font-weight: bold;">${Math.round(b.spentAmount).toLocaleString()} ${baseSymbol}</td>
       <td style="color: ${b.remainingAmount < 0 ? '#be123c' : '#047857'}; font-weight: bold;">${Math.round(b.remainingAmount).toLocaleString()} ${baseSymbol}</td>
       <td>${b.percentageUsed.toFixed(1)}%</td>
-      <td>${b.statusLabelAr}</td>
+      <td>${escHtml(b.statusLabelAr)}</td>
     </tr>
     `).join('')}
   </table>
@@ -690,14 +700,14 @@ export function buildExcelReportHTML(model: ReportModel): string {
     </tr>
     ${debts.items.map(d => `
     <tr>
-      <td><b>${d.personName}</b></td>
-      <td style="color: ${d.type === 'to_me' ? '#047857' : '#be123c'}; font-weight: bold;">${d.typeLabelAr}</td>
-      <td>${Math.round(d.originalAmount).toLocaleString()} ${d.currency}</td>
-      <td>${Math.round(d.paidAmount).toLocaleString()} ${d.currency}</td>
-      <td style="font-weight: bold;">${Math.round(d.remainingAmount).toLocaleString()} ${d.currency}</td>
+      <td><b>${escHtml(d.personName)}</b></td>
+      <td style="color: ${d.type === 'to_me' ? '#047857' : '#be123c'}; font-weight: bold;">${escHtml(d.typeLabelAr)}</td>
+      <td>${Math.round(d.originalAmount).toLocaleString()} ${escHtml(d.currency)}</td>
+      <td>${Math.round(d.paidAmount).toLocaleString()} ${escHtml(d.currency)}</td>
+      <td style="font-weight: bold;">${Math.round(d.remainingAmount).toLocaleString()} ${escHtml(d.currency)}</td>
       <td><b>${Math.round(d.convertedRemaining).toLocaleString()} ${baseSymbol}</b></td>
-      <td>${d.dueDate || '-'}</td>
-      <td>${d.statusLabelAr}</td>
+      <td>${escHtml(d.dueDate || '-')}</td>
+      <td>${escHtml(d.statusLabelAr)}</td>
     </tr>
     `).join('')}
   </table>
@@ -717,12 +727,12 @@ export function buildExcelReportHTML(model: ReportModel): string {
     </tr>
     ${goals.items.map(g => `
     <tr>
-      <td><b>${g.name}</b></td>
+      <td><b>${escHtml(g.name)}</b></td>
       <td>${Math.round(g.convertedTarget).toLocaleString()} ${baseSymbol}</td>
       <td style="color: #047857; font-weight: bold;">${Math.round(g.convertedCurrent).toLocaleString()} ${baseSymbol}</td>
       <td>${Math.round(g.remainingAmount).toLocaleString()} ${baseSymbol}</td>
       <td><b>${g.progressPercent.toFixed(1)}%</b></td>
-      <td>${g.deadline || '-'}</td>
+      <td>${escHtml(g.deadline || '-')}</td>
       <td>${g.isCompleted ? 'مكتمل' : 'قيد التجميع'}</td>
     </tr>
     `).join('')}
@@ -740,20 +750,20 @@ export function buildExcelReportHTML(model: ReportModel): string {
       <th>المقبوضات</th>
       <th>المنصرفات</th>
       <th>الصافي بالعملة</th>
-      <th>المعادل بـ (${scope.baseCurrency.code})</th>
+      <th>المعادل بـ (${escHtml(scope.baseCurrency.code)})</th>
       <th>سعر الصرف التقديري</th>
     </tr>
     ${currencyBreakdown.map(cb => `
     <tr>
-      <td><b>${cb.code}</b></td>
-      <td>${cb.metadata.nameAr}</td>
-      <td>${cb.metadata.symbol}</td>
+      <td><b>${escHtml(cb.code)}</b></td>
+      <td>${escHtml(cb.metadata.nameAr)}</td>
+      <td>${escHtml(cb.metadata.symbol)}</td>
       <td>${cb.transactionCount}</td>
       <td style="color: #047857;">+${Math.round(cb.income).toLocaleString()}</td>
       <td style="color: #be123c;">-${Math.round(cb.expense).toLocaleString()}</td>
-      <td>${Math.round(cb.net).toLocaleString()} ${cb.metadata.symbol}</td>
+      <td>${Math.round(cb.net).toLocaleString()} ${escHtml(cb.metadata.symbol)}</td>
       <td><b>${Math.round(cb.convertedNetToBase).toLocaleString()} ${baseSymbol}</b></td>
-      <td>1 ${cb.code} = ${cb.exchangeRateToBase.toFixed(4)} ${scope.baseCurrency.code}</td>
+      <td>1 ${escHtml(cb.code)} = ${cb.exchangeRateToBase.toFixed(4)} ${escHtml(scope.baseCurrency.code)}</td>
     </tr>
     `).join('')}
   </table>
@@ -766,14 +776,14 @@ export function buildExcelReportHTML(model: ReportModel): string {
       <th>اسم المحفظة</th>
       <th>العملة الأساسية</th>
       <th>الرصيد الفعلي</th>
-      <th>الرصيد المعادل بـ (${scope.baseCurrency.code})</th>
+      <th>الرصيد المعادل بـ (${escHtml(scope.baseCurrency.code)})</th>
       <th>الحصة من إجمالي الثروة</th>
     </tr>
     ${walletSummaries.map(w => `
     <tr>
-      <td><b>${w.name}</b></td>
-      <td>${w.currencyCode}</td>
-      <td>${Math.round(w.rawBalance).toLocaleString()} ${w.currencyCode}</td>
+      <td><b>${escHtml(w.name)}</b></td>
+      <td>${escHtml(w.currencyCode)}</td>
+      <td>${Math.round(w.rawBalance).toLocaleString()} ${escHtml(w.currencyCode)}</td>
       <td><b>${Math.round(w.convertedBalance).toLocaleString()} ${baseSymbol}</b></td>
       <td>${w.percentageOfTotalWealth.toFixed(1)}%</td>
     </tr>
@@ -786,13 +796,13 @@ export function buildExcelReportHTML(model: ReportModel): string {
   <table>
     <tr>
       <th>اسم التصنيف</th>
-      <th>المبلغ المعادل بـ (${scope.baseCurrency.code})</th>
+      <th>المبلغ المعادل بـ (${escHtml(scope.baseCurrency.code)})</th>
       <th>النسبة من إجمالي المصروفات</th>
       <th>عدد العمليات</th>
     </tr>
     ${expenseCategories.map(cat => `
     <tr>
-      <td><b>${cat.name}</b></td>
+      <td><b>${escHtml(cat.name)}</b></td>
       <td>${Math.round(cat.totalAmount).toLocaleString()} ${baseSymbol}</td>
       <td>${cat.percentageOfTotal.toFixed(1)}%</td>
       <td>${cat.transactionCount}</td>
@@ -806,13 +816,13 @@ export function buildExcelReportHTML(model: ReportModel): string {
   <table>
     <tr>
       <th>اسم المصدر / التصنيف</th>
-      <th>المبلغ المعادل بـ (${scope.baseCurrency.code})</th>
+      <th>المبلغ المعادل بـ (${escHtml(scope.baseCurrency.code)})</th>
       <th>النسبة من إجمالي الدخل</th>
       <th>عدد العمليات</th>
     </tr>
     ${incomeCategories.map(cat => `
     <tr>
-      <td><b>${cat.name}</b></td>
+      <td><b>${escHtml(cat.name)}</b></td>
       <td>${Math.round(cat.totalAmount).toLocaleString()} ${baseSymbol}</td>
       <td>${cat.percentageOfTotal.toFixed(1)}%</td>
       <td>${cat.transactionCount}</td>
@@ -834,7 +844,7 @@ export function buildExcelReportHTML(model: ReportModel): string {
       <th style="color: #047857;">دائن (+)</th>
       <th>العملة</th>
       <th>المقيد بالحساب</th>
-      <th>المعادل بـ (${scope.baseCurrency.code})</th>
+      <th>المعادل بـ (${escHtml(scope.baseCurrency.code)})</th>
       <th>الرصيد التراكمي</th>
     </tr>
     ${(isSummary ? transactions.slice(0, 15) : transactions).map(t => {
@@ -842,18 +852,18 @@ export function buildExcelReportHTML(model: ReportModel): string {
       const isExpense = t.type === 'expense' || t.type === 'transfer';
       const sign = isIncome ? '+' : '-';
       const walletDeductionStr = t.isCrossCurrencyWithWallet && t.walletDeductionAmount !== undefined
-        ? `${sign}${t.walletDeductionAmount.toLocaleString()} ${t.walletCurrencyCode}`
-        : `${sign}${t.originalAmount.toLocaleString()} ${t.currencyCode}`;
+        ? `${sign}${t.walletDeductionAmount.toLocaleString()} ${escHtml(t.walletCurrencyCode)}`
+        : `${sign}${t.originalAmount.toLocaleString()} ${escHtml(t.currencyCode)}`;
       return `
       <tr>
         <td>${t.index}</td>
-        <td>${t.date}</td>
-        <td><b>${t.note || t.categoryName}</b></td>
-        <td>${t.categoryName}</td>
-        <td>${t.walletName}</td>
+        <td>${escHtml(t.date)}</td>
+        <td><b>${escHtml(t.note || t.categoryName)}</b></td>
+        <td>${escHtml(t.categoryName)}</td>
+        <td>${escHtml(t.walletName)}</td>
         <td style="color: #be123c; font-weight: bold; text-align: left; direction: ltr;">${isExpense ? `-${t.originalAmount.toLocaleString()}` : '-'}</td>
         <td style="color: #047857; font-weight: bold; text-align: left; direction: ltr;">${isIncome ? `+${t.originalAmount.toLocaleString()}` : '-'}</td>
-        <td>${t.currencyCode}</td>
+        <td>${escHtml(t.currencyCode)}</td>
         <td>${walletDeductionStr}</td>
         <td><b>${Math.round(t.convertedAmount).toLocaleString()} ${baseSymbol}</b></td>
         <td style="font-weight: bold; text-align: left; direction: ltr;">${t.runningBalance !== undefined ? Math.round(t.runningBalance).toLocaleString() + ' ' + baseSymbol : '-'}</td>
@@ -865,7 +875,7 @@ export function buildExcelReportHTML(model: ReportModel): string {
 
   <br>
   <p style="font-size: 9pt; color: #64748b; text-align: center;">
-    تنويه: تم تصدير هذا التقرير المالي آلياً بصيغة Excel المتكاملة من تطبيق ثـري المالي. جميع البيانات مشفرة ومحفوظة محلياً على جهازك. | بصمة التحقق: ${metadata.fingerprint}
+    تنويه: تم تصدير هذا التقرير المالي آلياً بصيغة Excel المتكاملة من تطبيق ثـري المالي. جميع البيانات مشفرة ومحفوظة محلياً على جهازك. | بصمة التحقق: ${escHtml(metadata.fingerprint)}
   </p>
 </body>
 </html>

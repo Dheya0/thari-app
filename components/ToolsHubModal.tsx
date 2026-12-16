@@ -122,15 +122,15 @@ export const ToolsHubModal: React.FC<ToolsHubModalProps> = ({
     <AnimatePresence>
       <div 
         dir={isRTL ? 'rtl' : 'ltr'}
-        className="thari-modal-backdrop fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/80 backdrop-blur-md overscroll-contain no-print"
+        className="thari-modal-backdrop z-[99999] flex items-end sm:items-center justify-center p-1.5 sm:p-5 bg-black/82 md:backdrop-blur-sm overscroll-contain no-print"
         onClick={onClose}
       >
         <motion.div
-          initial={{ opacity: 0, y: 24 }}
+          initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 24 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="thari-modal-sheet relative w-full max-w-xl bg-[#0F141C] border border-white/15 rounded-t-3xl sm:rounded-3xl p-5 sm:p-7 shadow-[0_25px_60px_rgba(0,0,0,0.75)] text-start overflow-hidden flex flex-col"
+          exit={{ opacity: 0, y: 20 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
+          className="thari-modal-sheet relative w-full max-w-[460px] sm:max-w-lg bg-[#0F141C] border border-white/15 rounded-[20px] sm:rounded-[22px] p-4 sm:p-5 shadow-[0_20px_50px_rgba(0,0,0,0.75)] text-start overflow-hidden flex flex-col"
           onClick={e => e.stopPropagation()}
         >
           {/* Header */}

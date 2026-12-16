@@ -91,24 +91,24 @@ export const CurrencySelectorModal: React.FC<CurrencySelectorModalProps> = ({
 
   const content = (
     <AnimatePresence>
-      <div className="thari-modal-backdrop fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain">
+      <div className="thari-modal-backdrop z-[99999] flex items-end sm:items-center justify-center p-1.5 sm:p-4 overscroll-contain">
         {/* Backdrop */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity"
+          className="absolute inset-0 bg-black/80 md:backdrop-blur-sm transition-opacity"
         />
 
         {/* Modal Window */}
         <motion.div
           ref={modalRef}
-          initial={{ opacity: 0, y: 24 }}
+          initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 24 }}
-          transition={{ duration: 0.2 }}
-          className="thari-modal-sheet relative w-full max-w-md bg-[#0F141C] border border-[#D9B978]/30 rounded-t-3xl sm:rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] overflow-hidden z-10 flex flex-col font-sans"
+          exit={{ opacity: 0, y: 20 }}
+          transition={{ duration: 0.18 }}
+          className="thari-modal-sheet relative w-full max-w-[440px] sm:max-w-md bg-[#0F141C] border border-[#D9B978]/30 rounded-[20px] sm:rounded-[22px] shadow-[0_10px_40px_rgba(0,0,0,0.75)] overflow-hidden z-10 flex flex-col font-sans"
         >
           {/* Header */}
           <div className="p-4 sm:p-5 border-b border-white/[0.08] flex items-center justify-between bg-[#141B24] shrink-0">

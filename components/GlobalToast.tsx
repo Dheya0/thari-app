@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { NativeHaptics } from '../services/nativeServices';
@@ -14,12 +14,35 @@ export interface ToastData {
   };
 }
 
-interface GlobalToastProps {
-  toast: ToastData | null;
-  onDismiss: () => void;
+export function emitGlobalToast(toast: ToastData | null) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('thari-global-toast', { detail: toast }));
+  }
 }
 
-export const GlobalToast: React.FC<GlobalToastProps> = ({ toast, onDismiss }) => {
+interface GlobalToastProps {
+  toast?: ToastData | null;
+  onDismiss?: () => void;
+}
+
+export const GlobalToast: React.FC<GlobalToastProps> = ({ toast: propToast, onDismiss }) => {
+  const [internalToast, setInternalToast] = useState<ToastData | null>(null);
+  const toast = propToast !== undefined ? propToast : internalToast;
+
+  useEffect(() => {
+    const handleToastEvent = (e: Event) => {
+      const detail = (e as CustomEvent<ToastData | null>).detail ?? null;
+      setInternalToast(detail);
+    };
+    window.addEventListener('thari-global-toast', handleToastEvent);
+    return () => window.removeEventListener('thari-global-toast', handleToastEvent);
+  }, []);
+
+  const dismiss = () => {
+    setInternalToast(null);
+    if (onDismiss) onDismiss();
+  };
+
   useEffect(() => {
     if (!toast) return;
 
@@ -32,7 +55,7 @@ export const GlobalToast: React.FC<GlobalToastProps> = ({ toast, onDismiss }) =>
     }
 
     const timer = setTimeout(() => {
-      onDismiss();
+      dismiss();
     }, toast.duration || 4000);
 
     return () => clearTimeout(timer);
@@ -43,14 +66,14 @@ export const GlobalToast: React.FC<GlobalToastProps> = ({ toast, onDismiss }) =>
       {toast && (
         <div 
           dir="rtl"
-          className="fixed top-5 left-0 right-0 z-[9999999] flex justify-center pointer-events-none px-4 no-print"
+          className="fixed top-4 left-0 right-0 z-[9999999] flex justify-center pointer-events-none px-4 no-print"
         >
           <motion.div
-            initial={{ opacity: 0, y: -20, scale: 0.94 }}
+            initial={{ opacity: 0, y: -16, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.94 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="pointer-events-auto max-w-md w-full sm:w-auto sm:min-w-[300px] flex items-center justify-between gap-3 px-4 py-3 bg-[#11161C]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_15px_40px_rgba(0,0,0,0.6)] ring-1 ring-white/10"
+            exit={{ opacity: 0, y: -16, scale: 0.95 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="pointer-events-auto max-w-md w-full sm:w-auto sm:min-w-[280px] flex items-center justify-between gap-3 px-4 py-2.5 bg-[#11161C]/98 border border-white/10 rounded-2xl shadow-[0_12px_32px_rgba(0,0,0,0.55)] ring-1 ring-white/10"
             role="alert"
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -85,7 +108,7 @@ export const GlobalToast: React.FC<GlobalToastProps> = ({ toast, onDismiss }) =>
                     if (actionFn) {
                       actionFn();
                     } else {
-                      onDismiss();
+                      dismiss();
                     }
                   }}
                   className="px-3 py-2 rounded-xl bg-[#D9B978]/15 hover:bg-[#D9B978]/25 text-[#D9B978] border border-[#D9B978]/30 text-xs font-black transition-all active:scale-95 shadow-xs"
@@ -96,7 +119,7 @@ export const GlobalToast: React.FC<GlobalToastProps> = ({ toast, onDismiss }) =>
 
               <button
                 type="button"
-                onClick={onDismiss}
+                onClick={dismiss}
                 className="p-2.5 -me-1 rounded-xl hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
                 title="إغلاق الإشعار"
               >

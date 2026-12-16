@@ -302,12 +302,11 @@ export function obfuscateData(dataString: string): string {
   try {
     const saltLength = STORAGE_SECRET_SALT.length;
     const b64 = utf8ToBase64(dataString);
-    let xorResult = '';
+    const bytes = new Uint8Array(b64.length);
     for (let i = 0; i < b64.length; i++) {
-      const charCode = b64.charCodeAt(i) ^ STORAGE_SECRET_SALT.charCodeAt(i % saltLength);
-      xorResult += String.fromCharCode(charCode);
+      bytes[i] = b64.charCodeAt(i) ^ STORAGE_SECRET_SALT.charCodeAt(i % saltLength);
     }
-    return 'THR4_' + btoa(xorResult);
+    return 'THR4_' + btoa(bytesToBinaryString(bytes));
   } catch (e) {
     return 'RAW_' + utf8ToBase64(dataString);
   }
@@ -318,12 +317,11 @@ export function deobfuscateData(encodedString: string): string | null {
     if (encodedString.startsWith('THR4_')) {
       const xorStr = atob(encodedString.slice(5));
       const saltLength = STORAGE_SECRET_SALT.length;
-      let b64 = '';
+      const bytes = new Uint8Array(xorStr.length);
       for (let i = 0; i < xorStr.length; i++) {
-        const charCode = xorStr.charCodeAt(i) ^ STORAGE_SECRET_SALT.charCodeAt(i % saltLength);
-        b64 += String.fromCharCode(charCode);
+        bytes[i] = xorStr.charCodeAt(i) ^ STORAGE_SECRET_SALT.charCodeAt(i % saltLength);
       }
-      return base64ToUtf8(b64);
+      return base64ToUtf8(bytesToBinaryString(bytes));
     } else if (encodedString.startsWith('RAW_')) {
       return base64ToUtf8(encodedString.slice(4));
     } else if (encodedString.startsWith('{') || encodedString.startsWith('[')) {
@@ -338,13 +336,17 @@ export function deobfuscateData(encodedString: string): string | null {
   }
 }
 
+let lastSnapshotWriteTs = 0;
+
 export async function writeEncryptedValue(primaryKey: string, value: string): Promise<void> {
   try {
     const encryptedData = await encryptWithAesGcm(value);
+    let idbSaved = false;
 
     // 1. Primary High-Capacity Store: IndexedDB (Zero 5MB limit, async, thread-safe)
     try {
       await idbSet(STORES.VAULT, primaryKey, encryptedData);
+      idbSaved = true;
     } catch (idbErr) {
       console.warn('[Security] IndexedDB write warning:', idbErr);
     }
@@ -358,20 +360,25 @@ export async function writeEncryptedValue(primaryKey: string, value: string): Pr
       }
     }
 
-    // 3. Quota-Safe LocalStorage (Only if size is < 2MB to prevent QuotaExceededError crashes)
+    // 3. Fast Quota-Safe LocalStorage fallback (avoid blocking main thread with multi-MB sync writes when IDB succeeded)
     try {
-      if (encryptedData.length < 2_000_000) {
+      const localLimit = idbSaved ? 350_000 : 2_000_000;
+      if (encryptedData.length < localLimit) {
         localStorage.setItem(primaryKey, encryptedData);
-        const snapIndex = Math.floor(Date.now() / (1000 * 60 * 60)) % SNAPSHOT_KEYS.length;
-        const targetSnapKey = SNAPSHOT_KEYS[snapIndex];
-        localStorage.setItem(targetSnapKey, encryptedData);
+        const nowTs = Date.now();
+        if (nowTs - lastSnapshotWriteTs > 600_000) {
+          lastSnapshotWriteTs = nowTs;
+          const snapIndex = Math.floor(nowTs / (1000 * 60 * 60)) % SNAPSHOT_KEYS.length;
+          localStorage.setItem(SNAPSHOT_KEYS[snapIndex], encryptedData);
+        }
       } else {
-        // High volume marker for large databases
+        // High volume marker for large databases stored in IndexedDB / Native FS
         localStorage.setItem(`${primaryKey}_meta`, JSON.stringify({ isLargeDb: true, updated: Date.now() }));
+        localStorage.removeItem(primaryKey);
+        localStorage.removeItem(`${primaryKey}_sync_guard`);
       }
       localStorage.setItem('thari_last_save_ts', Date.now().toString());
     } catch (storageErr) {
-      // Clean up snapshots if quota reached, but data is already safe in IndexedDB
       for (const key of SNAPSHOT_KEYS) {
         try { localStorage.removeItem(key); } catch {}
       }
@@ -389,8 +396,8 @@ export function saveSecureStateSync(primaryKey: string, stateObj: any): void {
   try {
     if (!stateObj) return;
     const jsonStr = JSON.stringify(stateObj);
-    // Minimal recovery snapshot only (synchronous obfuscated safeguard without async write duplication)
-    if (jsonStr.length < 1_500_000) {
+    // Lightweight fast sync guard for small/medium states only; large vaults persist in IndexedDB & Native FS
+    if (jsonStr.length < 350_000) {
       localStorage.setItem(`${primaryKey}_sync_guard`, obfuscateData(jsonStr));
     }
   } catch (err) {

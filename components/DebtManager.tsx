@@ -502,7 +502,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
         {/* Debts Owed to Me (لك عند الآخرين / مستحقات) */}
         <div 
           onClick={() => setStatusFilter(statusFilter === 'to_me' ? 'all' : 'to_me')}
-          className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl relative overflow-hidden group shadow-lg backdrop-blur-md cursor-pointer transition-all duration-200 active:scale-[0.99] ${
+          className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl relative overflow-hidden group shadow-lg cursor-pointer transition-all duration-200 active:scale-[0.99] ${
             statusFilter === 'to_me'
               ? 'bg-[#8EB9A7]/10 border-2 border-[#8EB9A7]'
               : 'bg-[#11161C] border border-white/10 hover:border-[#8EB9A7]/40'
@@ -528,7 +528,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
         {/* Debts I Owe (عليك للآخرين / التزامات) */}
         <div 
           onClick={() => setStatusFilter(statusFilter === 'on_me' ? 'all' : 'on_me')}
-          className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl relative overflow-hidden group shadow-lg backdrop-blur-md cursor-pointer transition-all duration-200 active:scale-[0.99] ${
+          className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl relative overflow-hidden group shadow-lg cursor-pointer transition-all duration-200 active:scale-[0.99] ${
             statusFilter === 'on_me'
               ? 'bg-[#C98387]/10 border-2 border-[#C98387]'
               : 'bg-[#11161C] border border-white/10 hover:border-[#C98387]/40'
@@ -554,7 +554,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
         {/* Net Debt Position */}
         <div 
           onClick={() => setStatusFilter('all')}
-          className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl relative overflow-hidden group shadow-lg backdrop-blur-md cursor-pointer transition-all duration-200 active:scale-[0.99] ${
+          className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl relative overflow-hidden group shadow-lg cursor-pointer transition-all duration-200 active:scale-[0.99] ${
             statusFilter === 'all'
               ? 'bg-[#11161C] border border-[#D9B978]/40'
               : 'bg-[#11161C] border border-white/10 hover:border-[#D9B978]/30'
@@ -627,7 +627,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
             {upcomingAndOverdueDebts.slice(0, 4).map(({ debt, calc, diffDays, isOverdue, isDueToday }) => (
               <div
                 key={debt.id}
-                className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 backdrop-blur-md transition-all ${
+                className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
                   isOverdue
                     ? 'bg-rose-950/20 border-rose-500/30 hover:border-rose-500/50'
                     : isDueToday
