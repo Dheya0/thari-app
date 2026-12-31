@@ -3,14 +3,14 @@ import { createPortal } from 'react-dom';
 import { 
   Trash2, User, Wallet as WalletIcon, Lock, Upload, Edit2, Plus, Tag, Coins, X, Check, Printer, FileDown, ChevronDown, AlertCircle, AlertTriangle, FileSpreadsheet, Code, ChevronLeft, Palette, Type,
   ChevronRight, TrendingUp, ShieldCheck, ShieldAlert, Key, Unlock, Smartphone, RefreshCw, Plane, Sparkles, FileText, Bell, Star, Fingerprint, MessageSquare, Heart, Send, HelpCircle, CheckCircle2,
-  Mail, HardDrive, Shield, Activity, Clock, Laptop, ScanFace, FileCheck, Share2, Database, Image as ImageIcon, RotateCcw, Scale
+  Mail, HardDrive, Shield, Activity, Clock, Laptop, ScanFace, FileCheck, Share2, Database, Image as ImageIcon, RotateCcw, Scale, SlidersHorizontal
 } from 'lucide-react';
 import { Currency, Wallet, Category, Transaction, AccountingViewMode, CustomLogoConfig } from '../types';
 import { getTranslation, getLocalizedCurrency } from '../utils/translations';
 import { sanitizeNumericInput, parseArabicNumber } from '../utils/formatters';
 import { encryptData, decryptData } from '../services/encryptionService';
 import { createFullBackupPayload, inspectAndDecryptBackupString, validateAndInspectBackup } from '../services/backupService';
-import { authenticateBiometrics, checkBiometricAvailable, isNativeCapacitorEnvironment, isStandalonePwaMode } from '../services/biometricService';
+import { isNativeCapacitorEnvironment, isStandalonePwaMode } from '../services/biometricService';
 import { getIcon, DEFAULT_EXCHANGE_RATES, DEFAULT_CURRENCIES, convertCurrency } from '../constants';
 import { useBackNavigation } from '../utils/backNavigation';
 import { NativeHaptics } from '../services/nativeServices';
@@ -251,14 +251,10 @@ export default function Settings({
 
   const [localUserName, setLocalUserName] = useState(userName || '');
   const [localUserEmail, setLocalUserEmail] = useState(appState?.userEmail || '');
-  const [localPin, setLocalPin] = useState(pin || '');
-  const [localAutoLockTime, setLocalAutoLockTime] = useState<'instant' | '1min' | '5min' | 'never'>(appState?.autoLockTime || 'instant');
-  const [localRequireBiometricOnOpen, setLocalRequireBiometricOnOpen] = useState<boolean>(appState?.requireBiometricOnOpen !== false);
   const [localAutoBackupFreq, setLocalAutoBackupFreq] = useState<'on_open' | 'daily' | 'weekly' | 'disabled'>(appState?.autoBackupFrequency || 'daily');
   const [localLanguage, setLocalLanguage] = useState<'ar' | 'en'>(appState?.language || 'ar');
   const [showAutoBackupHistoryModal, setShowAutoBackupHistoryModal] = useState(false);
   const [autoBackupHistory, setAutoBackupHistory] = useState<any[]>([]);
-  const [isSecurityEnabled, setIsSecurityEnabled] = useState(!!pin);
   const [isTravelMode, setIsTravelMode] = useState(Boolean(appState?.isTravelMode || appState?.showSeparateCurrencies));
   const [isHapticsActive, setIsHapticsActive] = useState(() => NativeHaptics.isEnabled());
   const [isExporting, setIsExporting] = useState(false);
@@ -330,9 +326,6 @@ export default function Settings({
   const [showEmailBackupModal, setShowEmailBackupModal] = useState(false);
   const [emailBackupPassword, setEmailBackupPassword] = useState('');
   const [emailBackupType, setEmailBackupType] = useState<'encrypted' | 'plain'>('encrypted');
-
-  const [isBioHardwareAvailable, setIsBioHardwareAvailable] = useState(false);
-  const [biometryTypeTitle, setBiometryTypeTitle] = useState('Face ID / Touch ID');
 
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportConfig, setReportConfig] = useState<{
@@ -540,7 +533,6 @@ export default function Settings({
   const [restorePassword, setRestorePassword] = useState('');
   const [pendingRestoreContent, setPendingRestoreContent] = useState<string | null>(null);
 
-  const [isBiometricEnabled, setIsBiometricEnabled] = useState(appState?.isBiometricEnabled === true);
   const [debtAlertsEnabled, setDebtAlertsEnabled] = useState(true);
   const [dailyLoggerEnabled, setDailyLoggerEnabled] = useState(true);
   const [budgetAlertsEnabled, setBudgetAlertsEnabled] = useState(true);
@@ -580,19 +572,6 @@ export default function Settings({
       console.error(e);
     }
   };
-
-  React.useEffect(() => {
-    let isMounted = true;
-    checkBiometricAvailable().then((res) => {
-      if (isMounted) {
-        setIsBioHardwareAvailable(res.isAvailable);
-        if (res.biometryType) {
-          setBiometryTypeTitle(res.biometryType);
-        }
-      }
-    });
-    return () => { isMounted = false; };
-  }, []);
 
   const handleDirectStoreRating = () => {
     const isIOSPlatform = typeof window !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
@@ -705,29 +684,6 @@ export default function Settings({
       language: localLanguage 
     });
     showToast(t.saveProfileSuccess);
-  };
-
-  const handleSaveSecurity = (shouldLock = false) => {
-    if (isSecurityEnabled && localPin && localPin.length > 0 && localPin.length < 4) {
-      showToast(t.enterPinError, 'error');
-      return;
-    }
-
-    const effectivePin = isSecurityEnabled && localPin && localPin.length === 4 ? localPin : (isSecurityEnabled ? pin : null);
-
-    onUpdateSettings({
-      pin: effectivePin,
-      isLocked: shouldLock,
-      autoLockTime: localAutoLockTime,
-      isBiometricEnabled: isBiometricEnabled,
-      requireBiometricOnOpen: localRequireBiometricOnOpen
-    });
-
-    if (shouldLock) {
-      showToast(t.appLockedSuccess);
-    } else {
-      showToast(t.securitySettingsUpdated);
-    }
   };
 
   const handleExportBackup = () => {
@@ -2003,11 +1959,11 @@ export default function Settings({
          </AccordionItem>
 
          <AccordionItem 
-            id="security" 
-            title={t.securityBiometricWeb} 
-            icon={Lock}
-            isOpen={openAccordion === 'security'}
-            onToggle={() => setOpenAccordion(openAccordion === 'security' ? null : 'security')}
+            id="preferences" 
+            title={localLanguage === 'en' ? 'Experience & Travel Preferences' : 'التفاعل ووضع السفر'} 
+            icon={SlidersHorizontal}
+            isOpen={openAccordion === 'preferences'}
+            onToggle={() => setOpenAccordion(openAccordion === 'preferences' ? null : 'preferences')}
          >
             <div className="space-y-5 divide-y divide-white/5">
                 {/* Haptic Vibrations Toggle */}
@@ -2060,112 +2016,6 @@ export default function Settings({
                         </div>
                     </button>
                 </div>
-
-                <div className="pt-4 space-y-2">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2 px-1">
-                      <Clock size={14} className="text-[#D9B978]" /> {t.autoLockTimeout}
-                    </label>
-                    <div className="grid grid-cols-4 gap-1.5 bg-[#0A0D10] p-1.5 rounded-2xl border border-white/5">
-                      <button type="button" onClick={() => { setLocalAutoLockTime('instant'); onUpdateSettings({ autoLockTime: 'instant' }); }} className={`py-2 rounded-xl text-xs font-bold transition-all ${localAutoLockTime === 'instant' ? 'bg-[#D9B978] text-[#0A0D10] font-black shadow-md' : 'text-slate-400 hover:text-white'}`}>{t.instant}</button>
-                      <button type="button" onClick={() => { setLocalAutoLockTime('1min'); onUpdateSettings({ autoLockTime: '1min' }); }} className={`py-2 rounded-xl text-xs font-bold transition-all ${localAutoLockTime === '1min' ? 'bg-[#D9B978] text-[#0A0D10] font-black shadow-md' : 'text-slate-400 hover:text-white'}`}>{t.minute}</button>
-                      <button type="button" onClick={() => { setLocalAutoLockTime('5min'); onUpdateSettings({ autoLockTime: '5min' }); }} className={`py-2 rounded-xl text-xs font-bold transition-all ${localAutoLockTime === '5min' ? 'bg-[#D9B978] text-[#0A0D10] font-black shadow-md' : 'text-slate-400 hover:text-white'}`}>{t.fiveMinutes}</button>
-                      <button type="button" onClick={() => { setLocalAutoLockTime('never'); onUpdateSettings({ autoLockTime: 'never' }); }} className={`py-2 rounded-xl text-xs font-bold transition-all ${localAutoLockTime === 'never' ? 'bg-[#D9B978] text-[#0A0D10] font-black shadow-md' : 'text-slate-400 hover:text-white'}`}>{t.disabled}</button>
-                    </div>
-                </div>
-
-                <div className="pt-4 space-y-3">
-                    <button
-                        type="button"
-                        role="switch"
-                        aria-checked={isSecurityEnabled}
-                        aria-label={t.secretPinCode}
-                        onClick={() => {
-                            const nextState = !isSecurityEnabled;
-                            setIsSecurityEnabled(nextState);
-                            if (!nextState) {
-                              setLocalPin('');
-                              onUpdateSettings({ pin: null, isLocked: false });
-                              showToast(t.lockCancelled);
-                            }
-                        }}
-                        className="w-full flex justify-between items-center gap-3 bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5 text-start cursor-pointer transition-colors hover:border-white/10"
-                    >
-                        <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-2"><Lock size={14} className="text-[#D9B978]" /> {t.secretPinCode}</span>
-                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 transition-all shrink-0 ${isSecurityEnabled ? 'bg-[#D9B978]' : 'bg-slate-700'}`}>
-                            <div className={`w-4 h-4 bg-[#0A0D10] rounded-full shadow-md transition-transform ${isSecurityEnabled ? 'translate-x-6' : 'translate-x-0'}`} />
-                        </div>
-                    </button>
-                    {isSecurityEnabled && (
-                        <div className="space-y-2">
-                          <input
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              dir="ltr"
-                              autoComplete="one-time-code"
-                              spellCheck={false}
-                              enterKeyHint="done"
-                              value={localPin}
-                              onChange={e => {
-                                const val = sanitizeNumericInput(e.target.value, false, false).replace(/\D/g, '').slice(0, 4);
-                                setLocalPin(val);
-                                if (val.length === 4) {
-                                  onUpdateSettings({ pin: val });
-                                  showToast(t.pinSavedSuccess);
-                                }
-                              }}
-                              className="w-full min-h-[54px] p-4 rounded-2xl bg-[#0A0D10] text-[#F4F1EA] font-black font-numeric text-center text-2xl tracking-[0.5em] border border-white/10 focus:border-[#D9B978] focus:ring-2 focus:ring-[#D9B978]/15 focus:outline-none"
-                              placeholder="••••"
-                              maxLength={4}
-                          />
-                          <p className="text-[10px] text-slate-400 text-center font-bold">{t.enterPinHint}</p>
-                        </div>
-                    )}
-                </div>
-
-                <div className="pt-4 space-y-2">
-                    <button
-                        type="button"
-                        role="switch"
-                        aria-checked={isBiometricEnabled}
-                        aria-label={t.unlockWithBiometric}
-                        onClick={() => {
-                            const nextBio = !isBiometricEnabled;
-                            setIsBiometricEnabled(nextBio);
-                            setLocalRequireBiometricOnOpen(nextBio);
-                            onUpdateSettings({ isBiometricEnabled: nextBio, requireBiometricOnOpen: nextBio });
-                            showToast(nextBio ? t.biometricEnabled : t.biometricDisabled);
-                        }}
-                        className="w-full flex justify-between items-center gap-3 bg-[#0A0D10] p-3.5 rounded-2xl border border-white/5 text-start cursor-pointer transition-colors hover:border-white/10"
-                    >
-                        <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-2"><Fingerprint size={14} className="text-emerald-400" /> {t.unlockWithBiometric}</span>
-                        <div dir="ltr" className={`w-12 h-6 rounded-full p-1 transition-all shrink-0 ${isBiometricEnabled ? 'bg-emerald-500' : 'bg-slate-700'}`}>
-                            <div className={`w-4 h-4 bg-[#0A0D10] rounded-full shadow-md transition-transform ${isBiometricEnabled ? 'translate-x-6' : 'translate-x-0'}`} />
-                        </div>
-                    </button>
-                </div>
-
-                {(isSecurityEnabled || isBiometricEnabled) && (
-                  <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => handleSaveSecurity(false)}
-                      className="py-3.5 bg-[#D9B978] hover:bg-[#c9a764] text-[#0A0D10] rounded-xl font-black text-xs active:scale-95 shadow-md transition-all flex items-center justify-center gap-2"
-                    >
-                      <ShieldCheck size={16} />
-                      <span>{t.saveSecuritySettings}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleSaveSecurity(true)}
-                      className="py-3.5 bg-[#141B24] hover:bg-[#1C2633] text-[#F4F1EA] border border-white/10 rounded-xl font-bold text-xs active:scale-95 transition-all flex items-center justify-center gap-2"
-                    >
-                      <Lock size={15} className="text-[#D9B978]" />
-                      <span>{t.lockAppNow}</span>
-                    </button>
-                  </div>
-                )}
             </div>
          </AccordionItem>
 

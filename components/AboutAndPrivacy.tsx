@@ -184,7 +184,7 @@ export const AboutAndPrivacy: React.FC<AboutAndPrivacyProps> = ({
                   {[
                     { label: currentLang === 'ar' ? 'محلي 100%' : '100% Local-First', sub: currentLang === 'ar' ? 'صفر خوادم وسيطة' : 'Zero Cloud Relay' },
                     { label: currentLang === 'ar' ? 'تشفير AES-256' : 'AES-256 Vault', sub: currentLang === 'ar' ? 'حماية محكمة محلياً' : 'Encrypted Storage' },
-                    { label: currentLang === 'ar' ? 'تأمين بايومتري' : 'Biometric Enclave', sub: currentLang === 'ar' ? 'Face ID / Touch ID' : 'Hardware Secured' },
+                    { label: currentLang === 'ar' ? 'نسخ احتياطي مشفر' : 'Encrypted Backups', sub: currentLang === 'ar' ? 'AES-256-GCM بكلمة مرور' : 'Password Protected' },
                     { label: currentLang === 'ar' ? 'محاسبة معتمدة' : 'Double-Entry Audit', sub: currentLang === 'ar' ? 'مطابقة الأرصدة والقوائم' : 'Ledger Reconciliation' },
                   ].map((b, i) => (
                     <div key={i} className="p-3 rounded-xl bg-[#080B0E]/90 border border-white/[0.05] text-center">
@@ -340,10 +340,10 @@ export const AboutAndPrivacy: React.FC<AboutAndPrivacyProps> = ({
                   {
                     icon: Fingerprint,
                     num: '02',
-                    title: currentLang === 'ar' ? 'الحماية البايومترية ومعالج أمان الجهاز' : 'Biometric Security & Hardware Secure Enclave',
+                    title: currentLang === 'ar' ? 'حماية النسخ الاحتياطية بكلمة مرور وتشفير AES-256-GCM' : 'Password-Protected AES-256-GCM Backups',
                     body: currentLang === 'ar'
-                      ? 'عند تفعيل القفل بالبصمة (Face ID أو Touch ID أو بصمة أندرويد)، تتم المصادقة بالكامل عبر معالج الأمان المباشر لنظام هاتفك (Apple Secure Enclave / Android KeyStore). لا يستلم التطبيق أي بيانات حيوية خام، بل يتلقى فقط إشعاراً برمجياً مشفراً بنجاح المصادقة.'
-                      : 'When biometric lock is activated (Face ID, Touch ID, or Android Biometrics), authentication is performed natively by your operating system’s hardware security enclave. THARI never receives or stores raw biometric data.'
+                      ? 'عند تصدير نسخة احتياطية بكلمة مرور، يتم تشفير جميع سجلاتك المالية محلياً بمعيار AES-256-GCM قبل مغادرة التطبيق. كما يعتمد التطبيق على حماية النظام الأساسية لجهازك دون فرض شاشة قفل داخلية قد تعيق الوصول على المتصفح أو سطح المكتب.'
+                      : 'When exporting a password-protected backup, all financial records are encrypted locally with AES-256-GCM before leaving the app. THARI relies on your device’s native security rather than imposing an in-app lock screen that could block browser or desktop access.'
                   },
                   {
                     icon: EyeOff,

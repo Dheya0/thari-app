@@ -38,7 +38,6 @@ const TransactionForm = React.lazy(() => import('./components/TransactionForm'))
 const ConfirmDeleteModal = React.lazy(() => import('./components/ConfirmDeleteModal').then(m => ({ default: m.ConfirmDeleteModal })));
 const WelcomeScreen = React.lazy(() => import('./components/WelcomeScreen'));
 const OnboardingGuideModal = React.lazy(() => import('./components/OnboardingGuideModal'));
-const LockScreen = React.lazy(() => import('./components/LockScreen'));
 const SmartAlertsDrawer = React.lazy(() => import('./components/SmartAlertsDrawer').then(m => ({ default: m.SmartAlertsDrawer })));
 const AboutAndPrivacy = React.lazy(() => import('./components/AboutAndPrivacy').then(m => ({ default: m.AboutAndPrivacy })));
 const ReportModal = React.lazy(() => import('./components/reports/ReportModal').then(m => ({ default: m.ReportModal })));
@@ -87,12 +86,12 @@ const INITIAL_STATE: AppState = {
   pin: null,
   isLocked: false,
   isBiometricEnabled: false,
-  requireBiometricOnOpen: true,
+  requireBiometricOnOpen: false,
   isTravelMode: false,
   showSeparateCurrencies: false,
   hasAcceptedTerms: false,
   hasSeenWalkthrough: false,
-  autoLockTime: 'instant',
+  autoLockTime: 'never',
   autoBackupFrequency: 'daily',
   lastAutoBackupTime: '',
   syncStatus: 'LOCAL_ONLY',
@@ -139,10 +138,6 @@ function normalizeStoredState(parsed: any): AppState {
     ? { ...DEFAULT_EXCHANGE_RATES, ...parsed.exchangeRates }
     : DEFAULT_EXCHANGE_RATES;
 
-  const hasPin = !!parsed.pin && typeof parsed.pin === 'string' && parsed.pin.trim().length > 0;
-  const isSecurityProtected = hasPin || (parsed.isBiometricEnabled === true && parsed.requireBiometricOnOpen === true);
-  const shouldLockOnOpen = isSecurityProtected && parsed.autoLockTime !== 'never';
-
   return {
     ...INITIAL_STATE,
     ...parsed,
@@ -181,7 +176,13 @@ function normalizeStoredState(parsed: any): AppState {
           updatedAt: typeof parsed.customLogo.updatedAt === 'string' ? parsed.customLogo.updatedAt : new Date().toISOString(),
         }
       : null,
-    isLocked: shouldLockOnOpen,
+    // Always clear legacy in-app lock flags so returning users are never locked out
+    pin: null,
+    pinSalt: undefined,
+    isBiometricEnabled: false,
+    requireBiometricOnOpen: false,
+    autoLockTime: 'never',
+    isLocked: false,
   };
 }
 
@@ -468,9 +469,6 @@ const App: React.FC = () => {
   const [isUpdateAvailable, setIsUpdateAvailable] = useState(false);
   const [swRegistration, setSwRegistration] = useState<ServiceWorkerRegistration | null>(null);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
-
-  const backgroundedAtRef = useRef<number | null>(null);
-  const justUnlockedRef = useRef<number>(0);
 
 
 
@@ -954,54 +952,10 @@ const App: React.FC = () => {
 
     const unsubscribe = appLifecycleService.addListener((event) => {
       if (event === 'APP_BACKGROUND') {
-        const now = Date.now();
-        backgroundedAtRef.current = now;
-        try {
-          sessionStorage.setItem('thari_bg_ts', now.toString());
-        } catch (e) {}
-
         if (stateRef.current) {
           saveSecureStateSync(STORAGE_KEY, stateRef.current);
           void flushSecureStateSave(STORAGE_KEY);
         }
-
-        const currentState = stateRef.current;
-        const isSecurityConfigured = !!currentState.pin || currentState.isBiometricEnabled === true;
-        if (isSecurityConfigured && (!currentState.autoLockTime || currentState.autoLockTime === 'instant')) {
-          setState(p => ({ ...p, isLocked: true }));
-        }
-      } else if (event === 'APP_FOREGROUND') {
-        if (Date.now() < justUnlockedRef.current) {
-          backgroundedAtRef.current = null;
-          try { sessionStorage.removeItem('thari_bg_ts'); } catch (e) {}
-          return;
-        }
-        let bgTime = backgroundedAtRef.current;
-        if (!bgTime) {
-          try {
-            const stored = sessionStorage.getItem('thari_bg_ts');
-            if (stored) bgTime = parseInt(stored, 10);
-          } catch (e) {}
-        }
-
-        const currentState = stateRef.current;
-        const isSecurityConfigured = !!currentState.pin || currentState.isBiometricEnabled === true;
-        if (isSecurityConfigured && currentState.autoLockTime && currentState.autoLockTime !== 'never') {
-          if (bgTime && currentState.autoLockTime !== 'instant') {
-            const elapsedMs = Date.now() - bgTime;
-            const thresholdMs = currentState.autoLockTime === '1min' ? 60000 : 300000;
-            if (elapsedMs >= thresholdMs) {
-              setState(p => ({ ...p, isLocked: true }));
-            }
-          } else if (!currentState.autoLockTime || currentState.autoLockTime === 'instant') {
-            const bgDuration = bgTime ? Date.now() - bgTime : 0;
-            if (!bgTime || bgDuration >= 1000) {
-              setState(p => ({ ...p, isLocked: true }));
-            }
-          }
-        }
-        backgroundedAtRef.current = null;
-        try { sessionStorage.removeItem('thari_bg_ts'); } catch (e) {}
       } else if (event === 'QUICK_ACTION') {
         setShowAddForm(true);
         setEditingTransaction(null);
@@ -1083,67 +1037,6 @@ const App: React.FC = () => {
 
     return () => window.clearTimeout(timerId);
   }, [isHydrated, state.autoBackupFrequency]);
-
-  // --- Smart In-App User Inactivity Auto-Lock Watchdog ---
-  useEffect(() => {
-    const isSecurityConfigured = !!state.pin || state.isBiometricEnabled === true;
-    const lockSetting = state.autoLockTime;
-
-    if (!isSecurityConfigured || !lockSetting || lockSetting === 'never' || state.isLocked) {
-      return;
-    }
-
-    const timeoutMap: Record<string, number> = {
-      instant: 30000, // 30s idle if instant, plus window blur locks immediately
-      '1min': 60000,
-      '3min': 180000,
-      '5min': 300000,
-    };
-    const idleTimeoutMs = timeoutMap[lockSetting] || 300000;
-
-    let lastActivityTime = Date.now();
-
-    const handleUserInteraction = () => {
-      lastActivityTime = Date.now();
-    };
-
-    const activityEvents = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
-    activityEvents.forEach(evt => {
-      window.addEventListener(evt, handleUserInteraction, { passive: true });
-    });
-
-    const handleWindowBlur = () => {
-      if (lockSetting === 'instant' && Date.now() > justUnlockedRef.current + 2000) {
-        setState(p => {
-          if (!p.isLocked) return { ...p, isLocked: true };
-          return p;
-        });
-      }
-    };
-    window.addEventListener('blur', handleWindowBlur);
-
-    const intervalId = setInterval(() => {
-      if (Date.now() < justUnlockedRef.current + 2000) {
-        lastActivityTime = Date.now();
-        return;
-      }
-      const idleDuration = Date.now() - lastActivityTime;
-      if (idleDuration >= idleTimeoutMs) {
-        setState(p => {
-          if (!p.isLocked) return { ...p, isLocked: true };
-          return p;
-        });
-      }
-    }, 5000);
-
-    return () => {
-      activityEvents.forEach(evt => {
-        window.removeEventListener(evt, handleUserInteraction);
-      });
-      window.removeEventListener('blur', handleWindowBlur);
-      clearInterval(intervalId);
-    };
-  }, [state.pin, state.isBiometricEnabled, state.autoLockTime, state.isLocked]);
 
   // --- Filtering Logic ---
   
@@ -1596,7 +1489,12 @@ const App: React.FC = () => {
     const normalized = normalizeStoredState(rawRestoredData);
     const sanitizedState: AppState = {
       ...normalized,
-      isLocked: !!rawRestoredData.pin,
+      pin: null,
+      pinSalt: undefined,
+      isBiometricEnabled: false,
+      requireBiometricOnOpen: false,
+      autoLockTime: 'never',
+      isLocked: false,
     };
     setState(sanitizedState);
     saveSecureStateSync(STORAGE_KEY, sanitizedState);
@@ -2087,24 +1985,6 @@ const App: React.FC = () => {
             setShowWalkthroughModal(true);
           }} 
           onShowPrivacy={() => setShowPrivacyPolicy(true)} 
-        />
-      </React.Suspense>
-    );
-  }
-
-  if (state.isLocked && (!!state.pin || state.isBiometricEnabled === true)) {
-    return (
-      <React.Suspense fallback={fullScreenFallback}>
-        <LockScreen 
-          savedPin={state.pin || ''} 
-          pinSalt={state.pinSalt}
-          isBiometricEnabled={state.isBiometricEnabled === true} 
-          onUnlock={() => {
-            justUnlockedRef.current = Date.now() + 5000;
-            try { sessionStorage.removeItem('thari_bg_ts'); } catch (e) {}
-            setState(p => ({ ...p, isLocked: false }));
-          }} 
-          onRehashPin={(newPinHash, newSalt) => setState(p => ({ ...p, pin: newPinHash, pinSalt: newSalt }))}
         />
       </React.Suspense>
     );

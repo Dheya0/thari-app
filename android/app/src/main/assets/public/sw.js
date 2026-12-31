@@ -1,17 +1,17 @@
 /**
- * THARI Application Service Worker (v10)
- * High-Performance Local Asset Caching & Instant Subsequent Load Strategy
+ * THARI Application Service Worker (v11)
+ * High-Performance Local Asset Caching & Fresh HTML Navigation Strategy
  *
  * Strategies implemented:
  * 1. Categorized Cache Architecture (Precache, Assets, Images, Fonts, Pages)
  * 2. Immutable Cache-First for hashed application bundles (/assets/*.js, /assets/*.css)
- * 3. Cache-First with Stale-While-Revalidate for HTML Navigation (0ms initial load on subsequent visits)
+ * 3. Network-First with Cache Fallback for HTML Navigation (always delivers latest published build when online)
  * 4. Automatic Discovery & Pre-caching of application chunks during install
  * 5. Long-term Cache-First for web fonts (fonts.googleapis.com, fonts.gstatic.com)
  * 6. Explicit bypass for /api/* and /sw.js
  */
 
-const CACHE_VERSION = 'v10';
+const CACHE_VERSION = 'v11';
 const CACHE_PREFIX = 'thari';
 
 const CACHE_NAMES = {
@@ -170,55 +170,48 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // --- Strategy B: HTML Navigation (0ms Stale-While-Revalidate) ---
-  // On subsequent visits, serve cached index.html immediately (0ms FCP/LCP),
-  // while checking for updates in background.
+  // --- Strategy B: HTML Navigation (Network-First with Offline Cache Fallback) ---
+  // Always attempt to fetch the latest published index.html when online so users
+  // never get stuck on an outdated cached version, while keeping full offline support.
   if (req.mode === 'navigate' || req.destination === 'document') {
     event.respondWith(
       (async () => {
         const pagesCache = await caches.open(CACHE_NAMES.pages);
         const precache = await caches.open(CACHE_NAMES.precache);
 
+        try {
+          const netRes = await fetch(req, { cache: 'no-cache' });
+          if (netRes && netRes.status === 200) {
+            await pagesCache.put(req, netRes.clone());
+            await precache.put('/index.html', netRes.clone());
+
+            // Warm-up any new bundles referenced in updated HTML
+            netRes.clone().text().then(async (text) => {
+              const assetRegex = /(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g;
+              const assetsCache = await caches.open(CACHE_NAMES.assets);
+              let m;
+              while ((m = assetRegex.exec(text)) !== null) {
+                const assetUrl = m[1];
+                const exists = await assetsCache.match(assetUrl);
+                if (!exists) {
+                  assetsCache.add(assetUrl).catch(() => {});
+                }
+              }
+            }).catch(() => {});
+
+            return netRes;
+          }
+        } catch {
+          // Offline or network error: fall back to cached shell below
+        }
+
         const cachedPage =
           (await pagesCache.match(req)) ||
           (await precache.match('/index.html')) ||
           (await precache.match('/'));
-
-        // Background revalidation & asset warm-up
-        const backgroundFetch = fetch(req)
-          .then(async (netRes) => {
-            if (netRes && netRes.status === 200) {
-              const clone = netRes.clone();
-              await pagesCache.put(req, clone);
-              await precache.put('/index.html', netRes.clone());
-
-              // Warm-up any new bundles referenced in updated HTML
-              try {
-                const text = await netRes.clone().text();
-                const assetRegex = /(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g;
-                const assetsCache = await caches.open(CACHE_NAMES.assets);
-                let m;
-                while ((m = assetRegex.exec(text)) !== null) {
-                  const assetUrl = m[1];
-                  const exists = await assetsCache.match(assetUrl);
-                  if (!exists) {
-                    assetsCache.add(assetUrl).catch(() => {});
-                  }
-                }
-              } catch {}
-            }
-            return netRes;
-          })
-          .catch(() => null);
-
-        // Instant return if cached!
         if (cachedPage) {
           return cachedPage;
         }
-
-        // If not cached (first visit), await network
-        const netRes = await backgroundFetch;
-        if (netRes) return netRes;
 
         // Offline fallback
         return new Response(

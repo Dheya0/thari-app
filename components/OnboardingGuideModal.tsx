@@ -586,7 +586,7 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
                       <div className="text-[9.5px] text-slate-400">تكرار الرؤوس وختم رسمي</div>
                     </button>
 
-                    {/* Biometric Toggle Button */}
+                    {/* Encrypted Backup Showcase Button */}
                     <button
                       type="button"
                       onClick={() => setIsBioActive(prev => !prev)}
@@ -597,11 +597,11 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
                       }`}
                     >
                       <div className="flex items-center justify-between">
-                        <Fingerprint size={18} />
-                        <span className="text-[10px] font-bold">{isBioActive ? 'مفعّل ✓' : 'معطّل'}</span>
+                        <ShieldCheck size={18} />
+                        <span className="text-[10px] font-bold">{isBioActive ? 'مشفّر ✓' : 'AES-256'}</span>
                       </div>
-                      <div className="text-xs font-bold text-[#F4F1EA]">قفل البصمة و PIN</div>
-                      <div className="text-[9.5px] text-slate-400">حماية سرية مطلقة</div>
+                      <div className="text-xs font-bold text-[#F4F1EA]">نسخ احتياطي مشفّر</div>
+                      <div className="text-[9.5px] text-slate-400">حماية بكلمة مرور</div>
                     </button>
                   </div>
 
