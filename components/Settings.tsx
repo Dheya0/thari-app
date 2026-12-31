@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 import { 
   Trash2, User, Wallet as WalletIcon, Lock, Upload, Edit2, Plus, Tag, Coins, X, Check, Printer, FileDown, ChevronDown, AlertCircle, AlertTriangle, FileSpreadsheet, Code, ChevronLeft, Palette, Type,
   ChevronRight, TrendingUp, ShieldCheck, ShieldAlert, Key, Unlock, Smartphone, RefreshCw, Plane, Sparkles, FileText, Bell, Star, Fingerprint, MessageSquare, Heart, Send, HelpCircle, CheckCircle2,
-  Mail, HardDrive, Shield, Activity, Clock, Laptop, ScanFace, FileCheck, Share2, Database
+  Mail, HardDrive, Shield, Activity, Clock, Laptop, ScanFace, FileCheck, Share2, Database, Image as ImageIcon, RotateCcw, Scale
 } from 'lucide-react';
-import { Currency, Wallet, Category, Transaction } from '../types';
+import { Currency, Wallet, Category, Transaction, AccountingViewMode, CustomLogoConfig } from '../types';
 import { getTranslation, getLocalizedCurrency } from '../utils/translations';
 import { sanitizeNumericInput, parseArabicNumber } from '../utils/formatters';
 import { encryptData, decryptData } from '../services/encryptionService';
@@ -16,6 +16,8 @@ import { useBackNavigation } from '../utils/backNavigation';
 import { NativeHaptics } from '../services/nativeServices';
 import { FormModalShell } from './ui/FormModalShell';
 import { NumericInput } from './ui/NumericInput';
+import Logo from './Logo';
+import { loadCustomLogoFromCache, processCustomLogoFile, saveCustomLogoToCache } from '../utils/customLogo';
 
 const LazyReportModal = React.lazy(() => import('./reports/ReportModal').then(m => ({ default: m.ReportModal })));
 
@@ -264,6 +266,66 @@ export default function Settings({
   const [showCurrencyModal, setShowCurrencyModal] = useState(false);
   const [showBaseCurrencySelectorModal, setShowBaseCurrencySelectorModal] = useState(false);
   const [openAccordion, setOpenAccordion] = useState<string | null>(null);
+  const logoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [localCustomLogo, setLocalCustomLogo] = useState<CustomLogoConfig | null>(() => appState?.customLogo ?? loadCustomLogoFromCache());
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const activeAccountingMode: AccountingViewMode = appState?.accountingViewMode === 'cash_outflow' ? 'cash_outflow' : 'strict_accounting';
+
+  React.useEffect(() => {
+    if (appState?.customLogo !== undefined) {
+      setLocalCustomLogo(appState.customLogo || null);
+    }
+  }, [appState?.customLogo]);
+
+  const handleCustomLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setLogoError(null);
+    setIsUploadingLogo(true);
+    try {
+      const dataUrl = await processCustomLogoFile(file, localLanguage);
+      const nextConfig: CustomLogoConfig = {
+        dataUrl,
+        fit: localCustomLogo?.fit || 'contain',
+        updatedAt: new Date().toISOString(),
+      };
+      setLocalCustomLogo(nextConfig);
+      saveCustomLogoToCache(nextConfig);
+      onUpdateSettings({ customLogo: nextConfig });
+      NativeHaptics.notification('SUCCESS').catch(() => {});
+      showToast(localLanguage === 'en' ? 'Custom logo updated across the app' : 'تم تحديث شعار التطبيق وأيقونة التبويب بنجاح');
+    } catch (err: any) {
+      const msg = err?.message || (localLanguage === 'en' ? 'Failed to upload logo' : 'تعذر رفع الشعار');
+      setLogoError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsUploadingLogo(false);
+    }
+  };
+
+  const handleCustomLogoFitChange = (fit: 'contain' | 'cover') => {
+    if (!localCustomLogo) return;
+    const nextConfig: CustomLogoConfig = {
+      ...localCustomLogo,
+      fit,
+      updatedAt: new Date().toISOString(),
+    };
+    setLocalCustomLogo(nextConfig);
+    saveCustomLogoToCache(nextConfig);
+    onUpdateSettings({ customLogo: nextConfig });
+    NativeHaptics.selection().catch(() => {});
+  };
+
+  const handleResetCustomLogo = () => {
+    setLogoError(null);
+    setLocalCustomLogo(null);
+    saveCustomLogoToCache(null);
+    onUpdateSettings({ customLogo: null });
+    NativeHaptics.impact('LIGHT').catch(() => {});
+    showToast(localLanguage === 'en' ? 'Restored default Thari logo' : 'تمت استعادة شعار ثـري الافتراضي');
+  };
   
   const [showEmailBackupModal, setShowEmailBackupModal] = useState(false);
   const [emailBackupPassword, setEmailBackupPassword] = useState('');
@@ -771,6 +833,7 @@ export default function Settings({
           type,
           currencyCode: currencyFilter,
           targetCurrencyCode: (currency || appState.currency)?.code || 'SAR',
+          accountingViewMode: activeAccountingMode,
         }
       });
       const wb = await buildModernExcelWorkbook(model);
@@ -1548,6 +1611,182 @@ export default function Settings({
                     <span>{t.save}</span>
                   </button>
                 </div>
+            </div>
+         </AccordionItem>
+
+         <AccordionItem
+            id="brandAndAccounting"
+            title={localLanguage === 'en' ? 'Custom Web Logo & Accounting Mode' : 'الشعار المخصص للويب وطريقة المحاسبة'}
+            icon={ImageIcon}
+            isOpen={openAccordion === 'brandAndAccounting'}
+            onToggle={() => setOpenAccordion(openAccordion === 'brandAndAccounting' ? null : 'brandAndAccounting')}
+         >
+            <div className="space-y-5">
+              {/* Custom Web Logo Section */}
+              <div className="p-4 rounded-2xl bg-[#0A0D10] border border-white/10 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h4 className="text-xs font-black text-[#F4F1EA] flex items-center gap-2">
+                      <ImageIcon size={14} className="text-[#D9B978]" />
+                      <span>{localLanguage === 'en' ? 'Custom Web Logo' : 'شعار التطبيق المخصص (للويب)'}</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      {localLanguage === 'en'
+                        ? 'Upload your own PNG, JPG, WebP, or safe SVG logo (max 5 MB). Saved locally and applied to header, sidebar, and browser tab icon.'
+                        : 'ارفع شعارك الخاص بصيغة PNG أو JPG أو WebP أو SVG (بحد أقصى 5 ميجابايت). يُحفظ محلياً ويُطبّق على الواجهة وأيقونة المتصفح مع إبقاء تصميم التطبيق الحالي.'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Live preview on dark & light backgrounds */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-4 rounded-xl bg-[#11161C] border border-white/10 flex flex-col items-center justify-center gap-2">
+                    <Logo size={52} customLogoOverride={localCustomLogo} />
+                    <span className="text-[10px] font-bold text-slate-400">
+                      {localLanguage === 'en' ? 'Dark Surface Preview' : 'معاينة على خلفية داكنة'}
+                    </span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-[#F4F1EA] border border-white/20 flex flex-col items-center justify-center gap-2">
+                    <Logo size={52} customLogoOverride={localCustomLogo} />
+                    <span className="text-[10px] font-bold text-slate-700">
+                      {localLanguage === 'en' ? 'Light Surface Preview' : 'معاينة على خلفية فاتحة'}
+                    </span>
+                  </div>
+                </div>
+
+                <input
+                  ref={logoFileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  onChange={handleCustomLogoUpload}
+                  className="hidden"
+                />
+
+                {logoError && (
+                  <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] font-bold flex items-center gap-2">
+                    <AlertCircle size={14} className="shrink-0" />
+                    <span>{logoError}</span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isUploadingLogo}
+                    onClick={() => logoFileInputRef.current?.click()}
+                    className="flex-1 min-w-[160px] py-3 px-4 rounded-xl bg-[#D9B978] hover:bg-[#E5C98D] disabled:opacity-50 text-[#0A0D10] font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Upload size={15} strokeWidth={2.5} />
+                    <span>
+                      {isUploadingLogo
+                        ? (localLanguage === 'en' ? 'Processing...' : 'جاري المعالجة...')
+                        : (localCustomLogo
+                            ? (localLanguage === 'en' ? 'Change Custom Logo' : 'تغيير الشعار المخصص')
+                            : (localLanguage === 'en' ? 'Upload Custom Logo' : 'رفع شعار مخصص'))}
+                    </span>
+                  </button>
+
+                  {localCustomLogo && (
+                    <button
+                      type="button"
+                      onClick={handleResetCustomLogo}
+                      className="py-3 px-4 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/30 text-slate-200 hover:text-rose-300 font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <RotateCcw size={14} />
+                      <span>{localLanguage === 'en' ? 'Reset Default' : 'استعادة الافتراضي'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {localCustomLogo && (
+                  <div className="pt-2 border-t border-white/5 flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-bold text-slate-400">
+                      {localLanguage === 'en' ? 'Logo Display Fit' : 'طريقة ملاءمة الشعار داخل الإطار'}
+                    </span>
+                    <div className="grid grid-cols-2 gap-1 bg-[#11161C] p-1 rounded-xl border border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => handleCustomLogoFitChange('contain')}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                          localCustomLogo.fit === 'contain' ? 'bg-[#D9B978] text-[#0A0D10]' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {localLanguage === 'en' ? 'Contain' : 'احتواء كامل'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCustomLogoFitChange('cover')}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                          localCustomLogo.fit === 'cover' ? 'bg-[#D9B978] text-[#0A0D10]' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {localLanguage === 'en' ? 'Cover' : 'ملء الإطار'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Accounting View Mode Section */}
+              <div className="p-4 rounded-2xl bg-[#0A0D10] border border-white/10 space-y-3">
+                <h4 className="text-xs font-black text-[#F4F1EA] flex items-center gap-2">
+                  <Scale size={14} className="text-[#D9B978]" />
+                  <span>{localLanguage === 'en' ? 'Goal Transfers & Debts Reporting Mode' : 'معاملة تحويلات الأهداف والديون في التقارير'}</span>
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateSettings({ accountingViewMode: 'strict_accounting' });
+                      NativeHaptics.selection().catch(() => {});
+                      showToast(localLanguage === 'en' ? 'Strict Accounting mode enabled' : 'تم تفعيل وضع الفصل المحاسبي الدقيق');
+                    }}
+                    className={`p-3.5 rounded-xl border text-start transition-all space-y-1 cursor-pointer ${
+                      activeAccountingMode === 'strict_accounting'
+                        ? 'bg-[#D9B978]/15 border-[#D9B978] text-[#F4F1EA]'
+                        : 'bg-[#11161C] border-white/10 text-slate-400 hover:border-white/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-[#F4F1EA]">
+                        {localLanguage === 'en' ? 'Strict Accounting' : 'فصل محاسبي دقيق (الافتراضي)'}
+                      </span>
+                      {activeAccountingMode === 'strict_accounting' && <Check size={14} className="text-[#D9B978] shrink-0" />}
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      {localLanguage === 'en'
+                        ? 'Goal transfers stay as earmarked savings outside expenses; debts stay isolated from income/expenses.'
+                        : 'تُعامل تحويلات الأهداف كادخار مخصص خارج المصروفات، وتُعزل الديون عن الدخل والمصروفات.'}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateSettings({ accountingViewMode: 'cash_outflow' });
+                      NativeHaptics.selection().catch(() => {});
+                      showToast(localLanguage === 'en' ? 'Cash Outflow mode enabled' : 'تم تفعيل وضع التدفق النقدي الكلي');
+                    }}
+                    className={`p-3.5 rounded-xl border text-start transition-all space-y-1 cursor-pointer ${
+                      activeAccountingMode === 'cash_outflow'
+                        ? 'bg-[#D9B978]/15 border-[#D9B978] text-[#F4F1EA]'
+                        : 'bg-[#11161C] border-white/10 text-slate-400 hover:border-white/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-[#F4F1EA]">
+                        {localLanguage === 'en' ? 'Total Cash Outflow' : 'تدفق نقدي كلي'}
+                      </span>
+                      {activeAccountingMode === 'cash_outflow' && <Check size={14} className="text-[#D9B978] shrink-0" />}
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      {localLanguage === 'en'
+                        ? 'Counts transfers to savings goals inside monthly expenses to reflect free cash remaining.'
+                        : 'يدرج التحويل للأهداف ضمن المصروفات الشهرية لإظهار الكاش الحر المتبقي فقط.'}
+                    </p>
+                  </button>
+                </div>
+              </div>
             </div>
          </AccordionItem>
 

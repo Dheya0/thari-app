@@ -22,9 +22,10 @@ import {
   FileDown,
   Settings as SettingsIcon
 } from 'lucide-react';
-import { Wallet, Transaction, Category, Currency, Debt } from '../types';
+import { Wallet, Transaction, Category, Currency, Debt, AccountingViewMode } from '../types';
 import { convertCurrency } from '../constants';
 import { calculateDateBasedGrowth, calculateWalletBalances } from '../services/balanceEngine';
+import { resolveHistoricalConversion } from '../services/coreLedger';
 import { getTranslation, getLocalizedCurrency } from '../utils/translations';
 import { SwipeableRow } from './SwipeableRow';
 import { formatFinancialNumber } from '../utils/formatters';
@@ -71,8 +72,9 @@ interface ElegantDashboardProps {
   onOpenSettings?: () => void;
   onOpenReports?: () => void;
   walletSummaries?: Record<string, any>;
-  growthRate?: number;
+  growthRate?: number | null;
   growthComparisonText?: string;
+  accountingViewMode?: AccountingViewMode;
 }
 
 export const getGreeting = (lang: 'ar' | 'en' = 'ar'): { text: string; sub: string } => {
@@ -121,7 +123,8 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
   onOpenReports,
   walletSummaries,
   growthRate,
-  growthComparisonText
+  growthComparisonText,
+  accountingViewMode = 'strict_accounting'
 }) => {
   const lang = language || 'ar';
   const t = getTranslation(lang);
@@ -132,8 +135,8 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
     if (growthRate !== undefined && growthComparisonText !== undefined) {
       return { rate: growthRate, comparisonText: growthComparisonText };
     }
-    return calculateDateBasedGrowth(transactions, currency.code, exchangeRates);
-  }, [growthRate, growthComparisonText, transactions, currency.code, exchangeRates]);
+    return calculateDateBasedGrowth(transactions, currency.code, exchangeRates, accountingViewMode);
+  }, [growthRate, growthComparisonText, transactions, currency.code, exchangeRates, accountingViewMode]);
 
   const [hideBalances, setHideBalances] = useState<boolean>(() => {
     try {
@@ -215,8 +218,12 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
     const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const prevAnchor = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const prevPrefix = `${prevAnchor.getFullYear()}-${String(prevAnchor.getMonth() + 1).padStart(2, '0')}`;
+    const prevMonthLastDay = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+    const comparedDay = Math.min(now.getDate(), prevMonthLastDay);
     const displayCode = selectedWallet ? selectedWalletCurrencyObj.code : currency.code;
     const displaySymbol = selectedWallet ? selectedWalletCurrencyObj.symbol : currency.symbol;
+    const isExpenseType = (t: Transaction) =>
+      t.type === 'expense' || (accountingViewMode === 'cash_outflow' && t.type === 'transfer_to_goal');
 
     let currentMonthIncome = 0;
     let currentMonthExpense = 0;
@@ -226,24 +233,32 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
 
     (transactions || []).forEach(tx => {
       if (tx.isDeleted || tx.isFinancing) return;
+      if (selectedWallet && tx.walletId !== selectedWallet.id && tx.destinationWalletId !== selectedWallet.id) return;
       const raw = Number(tx.amount) || 0;
       if (raw <= 0) return;
-      const txCurr = tx.currency || currency.code;
-      const amtInDisplay = convertCurrency(raw, txCurr, displayCode, exchangeRates);
+      const txCurr = tx.currency || displayCode;
+      const walletCurr = tx.walletCurrency || walletLookup.get(tx.walletId)?.currencyCode || displayCode;
+      const conv = resolveHistoricalConversion(tx, walletCurr, exchangeRates);
+      const amtInDisplay = (txCurr !== walletCurr && !conv.isLegacy)
+        ? convertCurrency(Math.abs(conv.sourceAmountInWalletCurrency), walletCurr, displayCode, exchangeRates)
+        : convertCurrency(raw, txCurr, displayCode, exchangeRates);
       const dateStr = (tx.date || '').slice(0, 10);
 
       if (dateStr.startsWith(monthPrefix)) {
         if (tx.type === 'income') currentMonthIncome = safeAdd(currentMonthIncome, amtInDisplay);
-        else if (tx.type === 'expense' || tx.type === 'transfer_to_goal') {
+        else if (isExpenseType(tx)) {
           currentMonthExpense = safeAdd(currentMonthExpense, amtInDisplay);
           if (tx.categoryId) {
             categorySpend.set(tx.categoryId, safeAdd(categorySpend.get(tx.categoryId) || 0, amtInDisplay));
           }
         }
       } else if (dateStr.startsWith(prevPrefix)) {
-        hasPrevData = true;
-        if (tx.type === 'income') prevMonthNet = safeAdd(prevMonthNet, amtInDisplay);
-        else if (tx.type === 'expense' || tx.type === 'transfer_to_goal') prevMonthNet = safeSub(prevMonthNet, amtInDisplay);
+        const dayNum = Number(dateStr.slice(8, 10)) || 0;
+        if (dayNum >= 1 && dayNum <= comparedDay) {
+          hasPrevData = true;
+          if (tx.type === 'income') prevMonthNet = safeAdd(prevMonthNet, amtInDisplay);
+          else if (isExpenseType(tx)) prevMonthNet = safeSub(prevMonthNet, amtInDisplay);
+        }
       }
     });
 
@@ -272,7 +287,7 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
       topExpenseCategory: topCategory,
       maxInsights: 3,
     });
-  }, [transactions, categories, currency, selectedWallet, selectedWalletCurrencyObj, exchangeRates, lang]);
+  }, [transactions, categories, wallets, currency, selectedWallet, selectedWalletCurrencyObj, exchangeRates, lang, accountingViewMode]);
 
   const selectedWalletBalanceInBase = useMemo(() => {
     if (!selectedWallet) return 0;
@@ -495,7 +510,7 @@ export const ElegantDashboard: React.FC<ElegantDashboardProps> = ({
               </div>
             )}
 
-            {!selectedWallet && growthInfo.rate !== 0 && (
+            {!selectedWallet && growthInfo.rate !== null && growthInfo.rate !== 0 && (
               <div className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-xl border ${
                 growthInfo.rate > 0 
                   ? 'text-[#8EB9A7] bg-[#8EB9A7]/10 border-[#8EB9A7]/30' 

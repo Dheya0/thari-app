@@ -1,5 +1,5 @@
 import { CurrencyMetadata } from './currencyMetadata';
-import { TransactionType } from '../../types';
+import { AccountingViewMode, TransactionType } from '../../types';
 
 export type ReportType = 'summary' | 'detailed' | 'category' | 'wealth' | 'debts' | 'savings_goals';
 export type ReportLanguage = 'ar' | 'en';
@@ -15,6 +15,7 @@ export interface ReportQueryParams {
   endDate?: string | null;   // YYYY-MM-DD
   language?: ReportLanguage;
   targetCurrencyCode?: string; // Default base valuation currency (e.g. 'SAR')
+  accountingViewMode?: AccountingViewMode; // 'strict_accounting' | 'cash_outflow'
 }
 
 export interface ReportAccountInfo {
@@ -60,6 +61,7 @@ export interface ReportScopeInfo {
 export interface ReportKPIs {
   totalIncome: number;
   totalExpense: number;
+  earmarkedSavings?: number;
   netSavings: number;
   savingsRatePercent: number;
   expenseRatioPercent: number;

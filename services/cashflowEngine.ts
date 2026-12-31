@@ -7,7 +7,9 @@
 import { Wallet, Transaction, RecurringRule, Debt, Budget, Currency } from '../types';
 import { convertCurrency } from '../constants';
 import { formatLocalDateOnly } from '../utils/formatters';
-import { calculateNextDate, parseDateOnly, formatDateOnly } from './recurringService';
+import { safeAdd, safeSub, safeMul, safeDiv } from '../utils/mathPrecision';
+import { calculateNextDate, parseDateOnly } from './recurringService';
+import { calculateWalletBalances } from './balanceEngine';
 
 export interface CashflowDayPoint {
   date: string;
@@ -29,8 +31,10 @@ export interface CashflowDayPoint {
 export interface SafeToSpendMetrics {
   availableLiquidity: number;
   confirmedIncomeInPeriod: number;
+  committedRecurringExpensesInPeriod?: number;
   committedBudgetsInPeriod: number;
   duePayablesInPeriod: number;
+  undatedPayablesTotal?: number;
   simulatedReceivablesInPeriod: number;
   safeToSpendTotal: number;
   safeToSpendDaily: number;
@@ -56,38 +60,62 @@ export interface CashflowSimulationOptions {
 }
 
 /**
- * Calculates the 30-day moving average daily expenditure
+ * Counts exact scheduled occurrences of a recurring rule in [startStr, endStr] (local YYYY-MM-DD).
+ */
+function countRuleOccurrencesInWindow(rule: RecurringRule, startStr: string, endStr: string): number {
+  if (!rule.isActive) return 0;
+  let current = (rule.nextOccurrence || rule.startDate || '').slice(0, 10);
+  if (!current) return 0;
+  let count = 0;
+  let guard = 0;
+  while (current <= endStr && guard < 400) {
+    if (rule.endDate && current > rule.endDate) break;
+    if (current >= startStr) {
+      count++;
+    }
+    const next = calculateNextDate(current, rule.frequency, rule.startDate);
+    if (next <= current) break;
+    current = next;
+    guard++;
+  }
+  return count;
+}
+
+/**
+ * Calculates the 30-day moving average daily expenditure (optionally excluding recurring entries).
  */
 export function calculateMovingAverageDailySpend(
   transactions: Transaction[],
   wallets: Wallet[],
   exchangeRates: Record<string, number>,
-  targetCurrencyCode: string
+  targetCurrencyCode: string,
+  excludeRecurring: boolean = false
 ): number {
   const now = new Date();
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const thirtyDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
   const thirtyDaysAgoStr = formatLocalDateOnly(thirtyDaysAgo);
 
-  const relevantExpenses = transactions.filter(t => {
+  const relevantExpenses = (transactions || []).filter(t => {
     if (t.isDeleted) return false;
     if (t.type !== 'expense') return false;
-    if (t.isFinancing) return false; // Exclude loan disbursements
-    return t.date >= thirtyDaysAgoStr;
+    if (t.isFinancing) return false;
+    if (excludeRecurring && t.recurrenceId) return false;
+    return (t.date || '').slice(0, 10) >= thirtyDaysAgoStr;
   });
 
   if (relevantExpenses.length === 0) return 0;
 
   const totalExpenseInTarget = relevantExpenses.reduce((sum, t) => {
     const txCurrency = t.currency || t.walletCurrency || targetCurrencyCode;
-    const amountInTarget = convertCurrency(t.amount, txCurrency, targetCurrencyCode, exchangeRates);
-    return sum + amountInTarget;
+    const amountInTarget = convertCurrency(Number(t.amount) || 0, txCurrency, targetCurrencyCode, exchangeRates);
+    return safeAdd(sum, amountInTarget);
   }, 0);
 
-  return totalExpenseInTarget / 30;
+  return safeDiv(totalExpenseInTarget, 30);
 }
 
 /**
- * Computes the strict Safe-to-Spend Runway metrics
+ * Computes the strict Safe-to-Spend Runway metrics from Core Ledger balances
  */
 export function calculateSafeToSpend(
   options: CashflowSimulationOptions
@@ -106,86 +134,124 @@ export function calculateSafeToSpend(
   } = options;
 
   const targetCode = filterCurrencyCode || baseCurrency.code;
-  const targetSymbol = filterCurrencyCode 
-    ? (wallets.find(w => w.currencyCode === filterCurrencyCode)?.currencyCode || filterCurrencyCode) 
+  const targetSymbol = filterCurrencyCode
+    ? (wallets.find(w => w.currencyCode === filterCurrencyCode)?.currencyCode || filterCurrencyCode)
     : baseCurrency.symbol;
 
-  // 1. Available Liquidity
-  const relevantWallets = filterCurrencyCode 
+  // 1. Available Liquidity strictly from Core Ledger (never stale raw wallet fields)
+  const ledgerBalances = calculateWalletBalances(wallets, transactions, exchangeRates, debts);
+  const relevantWallets = filterCurrencyCode
     ? wallets.filter(w => w.currencyCode === filterCurrencyCode)
     : wallets;
 
   const availableLiquidity = relevantWallets.reduce((sum, w) => {
-    const bal = w.currentBalance !== undefined ? w.currentBalance : (w.balance || 0);
+    const bal = ledgerBalances[w.id]?.currentBalance ?? (Number(w.openingBalance) || 0);
     const converted = convertCurrency(bal, w.currencyCode, targetCode, exchangeRates);
-    return sum + converted;
+    return safeAdd(sum, converted);
   }, 0);
 
-  // 2. Confirmed Recurring Incomes over period
+  const now = new Date();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const horizonDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+  const windowStartStr = formatLocalDateOnly(tomorrow);
+  const horizonDateStr = formatLocalDateOnly(horizonDate);
+  const currentMonthPrefix = formatLocalDateOnly(now).slice(0, 7);
+
+  // 2. Confirmed Recurring Incomes & Expenses using real scheduled occurrence dates
   let confirmedIncomeInPeriod = 0;
-  const activeRecurringIncomes = recurringRules.filter(r => r.isActive && r.type === 'income');
-  activeRecurringIncomes.forEach(r => {
+  let committedRecurringExpensesInPeriod = 0;
+  (recurringRules || []).forEach(r => {
+    if (!r.isActive) return;
+    const occurrences = countRuleOccurrencesInWindow(r, windowStartStr, horizonDateStr);
+    if (occurrences <= 0) return;
     const rCurr = r.currency || targetCode;
     const amountInTarget = convertCurrency(r.amount, rCurr, targetCode, exchangeRates);
-    let occurrences = 0;
-    if (r.frequency === 'daily') occurrences = days;
-    else if (r.frequency === 'weekly') occurrences = Math.floor(days / 7);
-    else if (r.frequency === 'monthly') occurrences = Math.floor(days / 30);
-    else if (r.frequency === 'yearly') occurrences = days >= 365 ? 1 : 0;
-    confirmedIncomeInPeriod += amountInTarget * occurrences;
+    if (r.type === 'income') {
+      confirmedIncomeInPeriod = safeAdd(confirmedIncomeInPeriod, safeMul(amountInTarget, occurrences));
+    } else if (r.type === 'expense') {
+      committedRecurringExpensesInPeriod = safeAdd(committedRecurringExpensesInPeriod, safeMul(amountInTarget, occurrences));
+    }
   });
 
-  // 3. Committed Budgets over period
+  // 3. Committed Budgets over period — subtract already-spent current-month amounts to avoid double-counting
+  const spentThisMonthByCategory: Record<string, number> = {};
+  (transactions || []).forEach(t => {
+    if (t.isDeleted || t.isFinancing || t.type !== 'expense') return;
+    if (!(t.date || '').startsWith(currentMonthPrefix)) return;
+    const txCurr = t.currency || t.walletCurrency || targetCode;
+    const conv = convertCurrency(Number(t.amount) || 0, txCurr, targetCode, exchangeRates);
+    spentThisMonthByCategory[t.categoryId] = safeAdd(spentThisMonthByCategory[t.categoryId] || 0, conv);
+  });
+
+  const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const remainingDaysInMonth = Math.max(0, lastDayOfMonth - now.getDate());
+  const daysBeyondThisMonth = Math.max(0, days - remainingDaysInMonth);
+
   let committedBudgetsInPeriod = 0;
-  budgets.forEach(b => {
-    const bCurr = b.currencyCode || targetCode;
+  (budgets || []).forEach(b => {
+    const bCurr = b.currencyCode || baseCurrency.code || targetCode;
     const monthlyAmtInTarget = convertCurrency(b.amount, bCurr, targetCode, exchangeRates);
-    committedBudgetsInPeriod += (monthlyAmtInTarget / 30) * days;
+    const alreadySpent = spentThisMonthByCategory[b.categoryId] || 0;
+    const remainingCurrentMonth = Math.max(0, safeSub(monthlyAmtInTarget, alreadySpent));
+    const currentMonthPortion = remainingDaysInMonth > 0
+      ? safeMul(remainingCurrentMonth, Math.min(1, safeDiv(days, remainingDaysInMonth)))
+      : 0;
+    const futureMonthsPortion = daysBeyondThisMonth > 0
+      ? safeMul(safeDiv(monthlyAmtInTarget, 30), daysBeyondThisMonth)
+      : 0;
+    committedBudgetsInPeriod = safeAdd(committedBudgetsInPeriod, currentMonthPortion, futureMonthsPortion);
   });
 
-  // 4. Due Payables (الديون التي عليّ) within the projection period
-  const todayStr = formatLocalDateOnly(new Date());
-  const horizonDate = new Date(new Date().getTime() + days * 24 * 60 * 60 * 1000);
-  const horizonDateStr = formatLocalDateOnly(horizonDate);
-
+  // 4. Due Payables (الديون التي عليّ) — only count debts with a dueDate inside horizon (or overdue)
   let duePayablesInPeriod = 0;
+  let undatedPayablesTotal = 0;
   let simulatedReceivablesInPeriod = 0;
 
-  debts.forEach(d => {
+  (debts || []).forEach(d => {
     if (d.isPaid) return;
-    const remaining = Math.max(0, (d.amount || d.originalAmount || 0) - (d.paidAmount || 0));
+    const remaining = Math.max(0, safeSub(Number(d.originalAmount || d.amount) || 0, Number(d.paidAmount) || 0));
     if (remaining <= 0) return;
 
     const debtCurr = d.currency || targetCode;
     const remainingInTarget = convertCurrency(remaining, debtCurr, targetCode, exchangeRates);
+    const dueDateClean = d.dueDate ? d.dueDate.slice(0, 10) : '';
 
-    const isDueInHorizon = d.dueDate ? (d.dueDate <= horizonDateStr) : true;
-
-    if (isDueInHorizon) {
+    if (!dueDateClean) {
       if (d.type === 'on_me') {
-        duePayablesInPeriod += remainingInTarget;
+        undatedPayablesTotal = safeAdd(undatedPayablesTotal, remainingInTarget);
+      }
+      return;
+    }
+
+    if (dueDateClean <= horizonDateStr) {
+      if (d.type === 'on_me') {
+        duePayablesInPeriod = safeAdd(duePayablesInPeriod, remainingInTarget);
       } else if (d.type === 'to_me') {
-        simulatedReceivablesInPeriod += remainingInTarget;
+        simulatedReceivablesInPeriod = safeAdd(simulatedReceivablesInPeriod, remainingInTarget);
       }
     }
   });
 
-  // Safe-to-Spend formula
-  const effectiveInflow = confirmedIncomeInPeriod + (includeReceivablesInWhatIf ? simulatedReceivablesInPeriod : 0);
-  const committedOutflows = committedBudgetsInPeriod + duePayablesInPeriod;
-  const safeToSpendTotal = Math.max(0, availableLiquidity + effectiveInflow - committedOutflows);
-  const safeToSpendDaily = safeToSpendTotal / days;
+  // Safe-to-Spend formula — preserve true negative shortfall (never silently clamp to 0)
+  const effectiveInflow = safeAdd(confirmedIncomeInPeriod, includeReceivablesInWhatIf ? simulatedReceivablesInPeriod : 0);
+  const committedOutflows = safeAdd(committedBudgetsInPeriod, committedRecurringExpensesInPeriod, duePayablesInPeriod);
+  const safeToSpendTotal = safeSub(safeAdd(availableLiquidity, effectiveInflow), committedOutflows);
+  const safeToSpendDaily = safeDiv(safeToSpendTotal, days);
 
   // Daily burn rate from historical moving average
-  const dailyBurnRate = calculateMovingAverageDailySpend(transactions, wallets, exchangeRates, targetCode);
+  const dailyBurnRate = calculateMovingAverageDailySpend(transactions, wallets, exchangeRates, targetCode, false);
 
   // Liquidity Runway in days
-  const effectiveDailyExpense = Math.max(dailyBurnRate, committedBudgetsInPeriod / days, 1);
-  const runwayDays = Math.max(0, Math.round(availableLiquidity / effectiveDailyExpense));
+  const effectiveDailyExpense = Math.max(
+    dailyBurnRate,
+    safeDiv(safeAdd(committedBudgetsInPeriod, committedRecurringExpensesInPeriod), days),
+    1
+  );
+  const runwayDays = Math.max(0, Math.round(safeDiv(availableLiquidity, effectiveDailyExpense)));
 
   // Health Status determination
   let healthStatus: 'healthy' | 'warning' | 'critical' = 'healthy';
-  if (availableLiquidity < duePayablesInPeriod || runwayDays < 15) {
+  if (safeToSpendTotal < 0 || availableLiquidity < duePayablesInPeriod || runwayDays < 15) {
     healthStatus = 'critical';
   } else if (runwayDays < 30 || safeToSpendTotal < (availableLiquidity * 0.2)) {
     healthStatus = 'warning';
@@ -194,8 +260,10 @@ export function calculateSafeToSpend(
   return {
     availableLiquidity,
     confirmedIncomeInPeriod,
+    committedRecurringExpensesInPeriod,
     committedBudgetsInPeriod,
     duePayablesInPeriod,
+    undatedPayablesTotal,
     simulatedReceivablesInPeriod,
     safeToSpendTotal,
     safeToSpendDaily,
@@ -208,7 +276,7 @@ export function calculateSafeToSpend(
 }
 
 /**
- * Generates day-by-day cashflow trajectory
+ * Generates day-by-day cashflow trajectory using local dates and actual scheduled events
  */
 export function generateCashflowTrajectory(
   options: CashflowSimulationOptions
@@ -219,7 +287,6 @@ export function generateCashflowTrajectory(
     transactions,
     recurringRules,
     debts,
-    budgets,
     exchangeRates,
     baseCurrency,
     filterCurrencyCode,
@@ -230,21 +297,20 @@ export function generateCashflowTrajectory(
   const targetCode = filterCurrencyCode || baseCurrency.code;
   const metrics = calculateSafeToSpend(options);
 
-  // Starting liquidity on Day 0
-  let currentBalance = metrics.availableLiquidity - (whatIfExpenseAmount > 0 ? whatIfExpenseAmount : 0);
+  let currentBalance = safeSub(metrics.availableLiquidity, whatIfExpenseAmount > 0 ? whatIfExpenseAmount : 0);
 
-  // Pre-index recurring rules by next occurrence
-  const activeRules = recurringRules.filter(r => r.isActive);
+  const activeRules = (recurringRules || []).filter(r => r.isActive);
+  const activeDebts = (debts || []).filter(d => !d.isPaid && d.dueDate);
 
-  // Pre-index debts by due date
-  const activeDebts = debts.filter(d => !d.isPaid && d.dueDate);
+  // Discretionary daily burn excludes recurring-rule transactions so scheduled expenses aren't double-counted
+  const hasActiveRecurringExpense = activeRules.some(r => r.type === 'expense');
+  const discretionaryDailyBurn = Math.max(
+    0,
+    calculateMovingAverageDailySpend(transactions, wallets, exchangeRates, targetCode, hasActiveRecurringExpense)
+  );
 
   const trajectory: CashflowDayPoint[] = [];
   const now = new Date();
-
-  // Baseline baseline discretionary daily burn (if no recurring rules cover today)
-  const baselineDailyBurn = Math.max(0, metrics.dailyBurnRate * 0.6); // 60% discretionary, remaining covered by rules/budgets
-
   const arabicDayNames = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
   for (let i = 1; i <= days; i++) {
@@ -254,31 +320,36 @@ export function generateCashflowTrajectory(
 
     const opening = currentBalance;
     let dayIncome = 0;
-    let dayExpense = baselineDailyBurn;
+    let dayExpense = discretionaryDailyBurn;
     const events: CashflowDayPoint['events'] = [];
 
-    if (baselineDailyBurn > 0) {
+    if (discretionaryDailyBurn > 0) {
       events.push({
-        title: 'المتوسط اليومي للمصاريف المعتادة',
-        amount: baselineDailyBurn,
+        title: 'المتوسط اليومي للمصاريف غير المتكررة',
+        amount: discretionaryDailyBurn,
         type: 'expense',
         currency: targetCode
       });
     }
 
-    // Check recurring rules scheduled for this date
+    // Check recurring rules scheduled for this date using local date parsing
     activeRules.forEach(rule => {
-      // Basic frequency matching
+      if (rule.endDate && dayStr > rule.endDate) return;
+      const startClean = (rule.startDate || '').slice(0, 10);
+      if (startClean && dayStr < startClean) return;
+
+      const { year: rY, month: rM, day: ruleDay } = parseDateOnly(startClean || dayStr);
+      const startLocalDate = new Date(rY, rM, ruleDay);
       let isMatch = false;
-      const { day: ruleDay } = parseDateOnly(rule.startDate);
       if (rule.frequency === 'daily') isMatch = true;
-      else if (rule.frequency === 'weekly' && dayDate.getDay() === new Date(rule.startDate).getDay()) isMatch = true;
+      else if (rule.frequency === 'weekly' && dayDate.getDay() === startLocalDate.getDay()) isMatch = true;
       else if (rule.frequency === 'monthly' && dayDate.getDate() === Math.min(ruleDay, new Date(dayDate.getFullYear(), dayDate.getMonth() + 1, 0).getDate())) isMatch = true;
+      else if (rule.frequency === 'yearly' && dayDate.getMonth() === rM && dayDate.getDate() === Math.min(ruleDay, new Date(dayDate.getFullYear(), rM + 1, 0).getDate())) isMatch = true;
 
       if (isMatch) {
         const amt = convertCurrency(rule.amount, rule.currency || targetCode, targetCode, exchangeRates);
         if (rule.type === 'income') {
-          dayIncome += amt;
+          dayIncome = safeAdd(dayIncome, amt);
           events.push({
             title: rule.description || 'دخل دوري مجدول',
             amount: amt,
@@ -286,7 +357,7 @@ export function generateCashflowTrajectory(
             currency: rule.currency || targetCode
           });
         } else if (rule.type === 'expense') {
-          dayExpense += amt;
+          dayExpense = safeAdd(dayExpense, amt);
           events.push({
             title: rule.description || 'مصروف دوري مجدول',
             amount: amt,
@@ -299,12 +370,13 @@ export function generateCashflowTrajectory(
 
     // Check debts due on this day
     activeDebts.forEach(d => {
-      if (d.dueDate === dayStr) {
-        const remaining = Math.max(0, (d.amount || d.originalAmount || 0) - (d.paidAmount || 0));
+      if ((d.dueDate || '').slice(0, 10) === dayStr) {
+        const remaining = Math.max(0, safeSub(Number(d.originalAmount || d.amount) || 0, Number(d.paidAmount) || 0));
+        if (remaining <= 0) return;
         const amt = convertCurrency(remaining, d.currency || targetCode, targetCode, exchangeRates);
 
         if (d.type === 'on_me') {
-          dayExpense += amt;
+          dayExpense = safeAdd(dayExpense, amt);
           events.push({
             title: `استحقاق دين لـ "${d.personName}"`,
             amount: amt,
@@ -312,7 +384,7 @@ export function generateCashflowTrajectory(
             currency: d.currency || targetCode
           });
         } else if (d.type === 'to_me' && includeReceivablesInWhatIf) {
-          dayIncome += amt;
+          dayIncome = safeAdd(dayIncome, amt);
           events.push({
             title: `محاكاة تحصيل دين من "${d.personName}"`,
             amount: amt,
@@ -323,8 +395,8 @@ export function generateCashflowTrajectory(
       }
     });
 
-    const netChange = dayIncome - dayExpense;
-    currentBalance = opening + netChange;
+    const netChange = safeSub(dayIncome, dayExpense);
+    currentBalance = safeAdd(opening, netChange);
 
     trajectory.push({
       date: dayStr,

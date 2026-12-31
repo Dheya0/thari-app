@@ -60,8 +60,8 @@ export const FinancialReportSummaryView: React.FC<SummaryViewProps> = ({ model }
             </span>
             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
               isSurplus ? 'bg-amber-200/70 text-amber-950' : 'bg-rose-200 text-rose-950'
-            }`}>
-              {isSurplus ? `ادخار ${kpis.savingsRatePercent}%` : 'عجز مالي'}
+            }`} dir="ltr">
+              {isSurplus ? `ادخار ${kpis.savingsRatePercent}%` : `عجز ${kpis.savingsRatePercent}%`}
             </span>
           </div>
           <div className="mt-1">
@@ -71,6 +71,11 @@ export const FinancialReportSummaryView: React.FC<SummaryViewProps> = ({ model }
             <p className="text-[10.5px] text-slate-600 font-medium mt-1">
               نسبة الإنفاق للدخل: {kpis.expenseRatioPercent}%
             </p>
+            {(kpis.earmarkedSavings || 0) > 0 && (
+              <p className="text-[10px] text-amber-900 font-bold mt-1" dir="rtl">
+                ادخار مخصص للأهداف (خارج المصروف): {Math.round(kpis.earmarkedSavings || 0).toLocaleString()} {baseCurrency.symbol}
+              </p>
+            )}
           </div>
         </div>
       </div>

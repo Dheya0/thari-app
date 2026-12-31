@@ -28,7 +28,7 @@ import {
   ZoomOut,
   CheckCheck,
 } from 'lucide-react';
-import { Category, Currency, Transaction, Wallet, Budget, Debt, SavingsGoal } from '../../types';
+import { Category, Currency, Transaction, Wallet, Budget, Debt, SavingsGoal, AccountingViewMode } from '../../types';
 import { ReportModel, ReportType } from '../../services/reports/reportTypes';
 import { generateFinancialReportSync } from '../../services/reports/reportService';
 import { formatLocalDateOnly } from '../../utils/formatters';
@@ -59,6 +59,7 @@ interface ReportModalProps {
   initialType?: ReportType;
   initialWalletId?: string | null;
   initialCurrencyCode?: string | null;
+  accountingViewMode?: AccountingViewMode;
   onTriggerPrint?: (
     type: ReportType,
     walletId?: string | null,
@@ -86,9 +87,11 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   initialType = 'detailed',
   initialWalletId = null,
   initialCurrencyCode = null,
+  accountingViewMode = 'strict_accounting',
   onTriggerPrint,
 }) => {
   const [reportType, setReportType] = useState<ReportType>(initialType);
+  const [localAccountingMode, setLocalAccountingMode] = useState<AccountingViewMode>(accountingViewMode);
 
   // Multi-wallet selection state: array of selected wallet IDs
   const [selectedWalletIds, setSelectedWalletIds] = useState<string[]>(() => {
@@ -209,33 +212,35 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       budgets,
       debts,
       goals,
-      params: {
-        type: reportType,
-        walletIds: targetWalletIds,
-        walletId: targetSingleWalletId,
-        currencyCode: selectedCurrencyCode,
-        startDate,
-        endDate,
-        targetCurrencyCode: effectiveValuationCurrency,
-      },
-    });
-  }, [
-    transactions,
-    categories,
-    wallets,
-    userName,
-    effectiveValuationCurrency,
-    exchangeRates,
-    budgets,
-    debts,
-    goals,
-    reportType,
-    isAllWalletsSelected,
-    selectedWalletIds,
-    selectedCurrencyCode,
-    startDate,
-    endDate,
-  ]);
+        params: {
+          type: reportType,
+          walletIds: targetWalletIds,
+          walletId: targetSingleWalletId,
+          currencyCode: selectedCurrencyCode,
+          startDate,
+          endDate,
+          targetCurrencyCode: effectiveValuationCurrency,
+          accountingViewMode: localAccountingMode,
+        },
+      });
+    }, [
+      transactions,
+      categories,
+      wallets,
+      userName,
+      effectiveValuationCurrency,
+      exchangeRates,
+      budgets,
+      debts,
+      goals,
+      reportType,
+      isAllWalletsSelected,
+      selectedWalletIds,
+      selectedCurrencyCode,
+      startDate,
+      endDate,
+      localAccountingMode,
+    ]);
 
   const [isProcessing, setIsProcessing] = useState(false);
   const isProcessingRef = useRef(false);
@@ -591,6 +596,31 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Accounting Mode for Goal Transfers */}
+            <div className="p-3 rounded-2xl bg-[#0A0D10]/80 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-slate-300">طريقة احتساب تحويلات الأهداف بالتقرير:</span>
+              <div className="grid grid-cols-2 gap-1 bg-[#11161C] p-1 rounded-xl border border-white/10 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLocalAccountingMode('strict_accounting')}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                    localAccountingMode === 'strict_accounting' ? 'bg-[#D9B978] text-[#0A0D10]' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  فصل محاسبي دقيق
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLocalAccountingMode('cash_outflow')}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                    localAccountingMode === 'cash_outflow' ? 'bg-[#D9B978] text-[#0A0D10]' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  تدفق نقدي كلي
+                </button>
               </div>
             </div>
 

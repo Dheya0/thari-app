@@ -58,6 +58,8 @@ import {
 import { getTranslation, getLocalizedCurrency, LanguageKey } from '../utils/translations';
 import { parseArabicNumber, formatLocalDateOnly, formatFinancialNumber, sanitizeNumericInput, normalizeDigits } from '../utils/formatters';
 import { safeAdd, safeSub, safeMul, safeDiv, roundToCurrency } from '../utils/mathPrecision';
+import { DEFAULT_EXCHANGE_RATES } from '../constants';
+import { parseDateOnly } from '../services/recurringService';
 import { useBackNavigation } from '../utils/backNavigation';
 
 interface DebtManagerProps {
@@ -77,6 +79,7 @@ interface DebtManagerProps {
   onDeleteDebt: (id: string) => void;
   currencySymbol: string;
   currencyCode: string;
+  exchangeRates?: Record<string, number>;
   language?: LanguageKey;
   initialFilter?: 'all' | 'to_me' | 'on_me' | 'active' | 'settled' | 'overdue';
   onOpenUnifiedDebtForm?: (mode: 'to_me' | 'on_me' | 'repayment' | 'edit', debtId?: string, prefillPerson?: string, debt?: Debt) => void;
@@ -92,6 +95,7 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
   onDeleteDebt, 
   currencySymbol, 
   currencyCode,
+  exchangeRates = DEFAULT_EXCHANGE_RATES,
   language = 'ar',
   initialFilter = 'all',
   onOpenUnifiedDebtForm
@@ -184,11 +188,17 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
 
   useBackNavigation(handleDebtBack, hasDebtSubViewOpen, 15);
 
-  // Global calculations
-  const stats = useMemo(() => getOverallDebtStats(debts), [debts]);
-  const personSummaries = useMemo(() => groupDebtsByPerson(debts), [debts]);
+  // Global calculations (multi-currency converted safely into base currencyCode)
+  const stats = useMemo(
+    () => getOverallDebtStats(debts, currencyCode, exchangeRates),
+    [debts, currencyCode, exchangeRates]
+  );
+  const personSummaries = useMemo(
+    () => groupDebtsByPerson(debts, currencyCode, exchangeRates),
+    [debts, currencyCode, exchangeRates]
+  );
 
-  // Urgent & Upcoming Dues Calculation
+  // Urgent & Upcoming Dues Calculation (local midnight, zero UTC shift)
   const upcomingAndOverdueDebts = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -196,9 +206,10 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
     return debts
       .filter(d => !d.isPaid && d.dueDate)
       .map(d => {
-        const due = new Date(d.dueDate!);
+        const parsed = parseDateOnly((d.dueDate || '').slice(0, 10));
+        const due = new Date(parsed.year, parsed.month, parsed.day);
         due.setHours(0, 0, 0, 0);
-        const diffDays = Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        const diffDays = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
         const calc = getDebtCalculations(d);
         return {
           debt: d,
@@ -586,6 +597,29 @@ export const DebtManager: React.FC<DebtManagerProps> = ({
           })()}
         </div>
       </div>
+
+      {/* Multi-currency native breakdown when debts span multiple currencies */}
+      {stats.hasMixedCurrencies && stats.byCurrency && (
+        <div className="bg-[#11161C] border border-white/10 rounded-2xl p-3.5 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold text-[#D9B978] me-1">
+            {isRtl ? 'تفصيل الديون حسب العملة الأصلية:' : 'Native currency totals:'}
+          </span>
+          {Object.entries(stats.byCurrency).map(([code, vals]) => {
+            const sym = getDebtCurrencySymbol(code);
+            return (
+              <div key={code} className="px-2.5 py-1 rounded-xl bg-[#0A0D10] border border-white/10 text-[11px] font-numeric flex items-center gap-2">
+                <span className="font-bold text-slate-300">{code}</span>
+                {vals.toMeRemaining > 0 && (
+                  <span className="text-[#8EB9A7]" dir="ltr">+{formatFinancialNumber(vals.toMeRemaining)} {sym}</span>
+                )}
+                {vals.onMeRemaining > 0 && (
+                  <span className="text-[#C98387]" dir="ltr">-{formatFinancialNumber(vals.onMeRemaining)} {sym}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* 1.5. Debt Reminders & Due Dates Hub (مركز تذكيرات الاستحقاق والديون العاجلة) */}
       {upcomingAndOverdueDebts.length > 0 && (

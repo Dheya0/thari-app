@@ -69,6 +69,7 @@ export function buildReportModel(context: AggregationContext): ReportModel {
   } = context;
 
   const language = params.language || 'ar';
+  const accountingViewMode = params.accountingViewMode || 'strict_accounting';
   const {
     activeTransactions,
     priorTransactions,
@@ -254,12 +255,13 @@ export function buildReportModel(context: AggregationContext): ReportModel {
   });
 
   // 6. Aggregate Active Period Operations Mathematically Per Currency
-  const currencyMathMap: Record<string, { opening: number; income: number; expense: number; count: number }> = {};
+  const currencyMathMap: Record<string, { opening: number; income: number; expense: number; earmarked: number; count: number }> = {};
   distinctCurrencyCodes.forEach(c => {
     currencyMathMap[c] = {
       opening: currencyOpeningMap[c] || 0,
       income: 0,
       expense: 0,
+      earmarked: 0,
       count: 0,
     };
   });
@@ -275,6 +277,7 @@ export function buildReportModel(context: AggregationContext): ReportModel {
         opening: currencyOpeningMap[tCurr] || 0,
         income: 0,
         expense: 0,
+        earmarked: 0,
         count: 0,
       };
     }
@@ -289,21 +292,20 @@ export function buildReportModel(context: AggregationContext): ReportModel {
       currencyMathMap[tCurr].expense = safeAdd(currencyMathMap[tCurr].expense, amount);
       expenseCount += 1;
     } else if (t.type === 'transfer_to_goal') {
-      currencyMathMap[tCurr].expense = safeAdd(currencyMathMap[tCurr].expense, amount);
+      if (accountingViewMode === 'cash_outflow') {
+        currencyMathMap[tCurr].expense = safeAdd(currencyMathMap[tCurr].expense, amount);
+        expenseCount += 1;
+      } else {
+        currencyMathMap[tCurr].earmarked = safeAdd(currencyMathMap[tCurr].earmarked, amount);
+      }
       transferCount += 1;
     } else if (t.type === 'transfer') {
       const { srcIn, destIn, destCurr, destAmt } = resolveTransferLegs(t);
       transferCount += 1;
 
       if (srcIn && destIn && destCurr === tCurr) {
-        // Internal transfer within the same currency: money moved between the
-        // user's own in-scope wallets — zero scope-level cash flow (it never
-        // entered or left the scope). The per-wallet ledgers below still show
-        // each wallet's leg individually.
+        // Internal transfer within the same currency: zero scope-level cash flow
       } else {
-        // Cross-currency internal transfer: record both legs so the unified
-        // closing balance honestly reflects the FX spread.
-        // Out-of-scope boundary transfers: record only the leg that crosses.
         if (srcIn) {
           currencyMathMap[tCurr].expense = safeAdd(currencyMathMap[tCurr].expense, amount);
         }
@@ -313,6 +315,7 @@ export function buildReportModel(context: AggregationContext): ReportModel {
               opening: currencyOpeningMap[destCurr] || 0,
               income: 0,
               expense: 0,
+              earmarked: 0,
               count: 0,
             };
           }
@@ -327,7 +330,7 @@ export function buildReportModel(context: AggregationContext): ReportModel {
     const data = currencyMathMap[currCode];
     const meta = getCurrencyMetadata(currCode);
     const net = safeSub(data.income, data.expense);
-    const closing = safeAdd(data.opening, net);
+    const closing = safeSub(safeAdd(data.opening, net), data.earmarked);
 
     const isSameAsBase = currCode === targetCurrencyCode;
     const convertedNet = isSameAsBase
@@ -359,8 +362,10 @@ export function buildReportModel(context: AggregationContext): ReportModel {
   let unifiedOpening = 0;
   let unifiedIncome = 0;
   let unifiedExpense = 0;
+  let unifiedEarmarked = 0;
 
   currencyBreakdown.forEach(cb => {
+    const rawMath = currencyMathMap[cb.code];
     const convOpen = cb.code === targetCurrencyCode
       ? cb.openingBalance
       : convertCurrency(cb.openingBalance, cb.code, targetCurrencyCode, exchangeRates);
@@ -370,17 +375,23 @@ export function buildReportModel(context: AggregationContext): ReportModel {
     const convExp = cb.code === targetCurrencyCode
       ? cb.expense
       : convertCurrency(cb.expense, cb.code, targetCurrencyCode, exchangeRates);
+    const earmarkedRaw = rawMath?.earmarked || 0;
+    const convEarmarked = cb.code === targetCurrencyCode
+      ? earmarkedRaw
+      : convertCurrency(earmarkedRaw, cb.code, targetCurrencyCode, exchangeRates);
 
     unifiedOpening = safeAdd(unifiedOpening, convOpen);
     unifiedIncome = safeAdd(unifiedIncome, convInc);
     unifiedExpense = safeAdd(unifiedExpense, convExp);
+    unifiedEarmarked = safeAdd(unifiedEarmarked, convEarmarked);
   });
 
   const netSavings = safeSub(unifiedIncome, unifiedExpense);
-  const closingBalance = safeAdd(unifiedOpening, netSavings);
+  const closingBalance = safeSub(safeAdd(unifiedOpening, netSavings), unifiedEarmarked);
+  // Strict accounting: preserve negative savings rate when expenses exceed income
   const savingsRatePercent = unifiedIncome > 0
-    ? Math.max(0, safeMul(safeDiv(netSavings, unifiedIncome), 100))
-    : 0;
+    ? safeMul(safeDiv(netSavings, unifiedIncome), 100)
+    : (unifiedExpense > 0 ? -100 : 0);
   const expenseRatioPercent = unifiedIncome > 0
     ? safeMul(safeDiv(unifiedExpense, unifiedIncome), 100)
     : (unifiedExpense > 0 ? 100 : 0);
@@ -400,7 +411,7 @@ export function buildReportModel(context: AggregationContext): ReportModel {
 
     const catId = t.categoryId || 'other';
 
-    if (t.type === 'expense' || t.type === 'transfer_to_goal') {
+    if (t.type === 'expense' || (accountingViewMode === 'cash_outflow' && t.type === 'transfer_to_goal')) {
       if (!expenseCategoryMap[catId]) expenseCategoryMap[catId] = { amount: 0, count: 0 };
       expenseCategoryMap[catId].amount = safeAdd(expenseCategoryMap[catId].amount, converted);
       expenseCategoryMap[catId].count += 1;
@@ -656,7 +667,7 @@ export function buildReportModel(context: AggregationContext): ReportModel {
     const txs = txByCurrencyMap[code] || [];
     const meta = getCurrencyMetadata(code);
     const opening = currencyMathMap[code]?.opening || 0;
-    const mathData = currencyMathMap[code] || { income: 0, expense: 0, opening: 0, count: 0 };
+    const mathData = currencyMathMap[code] || { income: 0, expense: 0, earmarked: 0, opening: 0, count: 0 };
 
     // Sort ascending for chronological running balance calculation
     const ascTxs = [...txs].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
@@ -746,7 +757,7 @@ export function buildReportModel(context: AggregationContext): ReportModel {
       totalIncome: mathData.income,
       totalExpense: mathData.expense,
       netAmount: safeSub(mathData.income, mathData.expense),
-      closingBalance: safeAdd(opening, safeSub(mathData.income, mathData.expense)),
+      closingBalance: safeSub(safeAdd(opening, safeSub(mathData.income, mathData.expense)), mathData.earmarked || 0),
       transactions: groupEntriesDesc,
     });
   });
@@ -908,6 +919,7 @@ export function buildReportModel(context: AggregationContext): ReportModel {
   const kpis: ReportKPIs = {
     totalIncome: unifiedIncome,
     totalExpense: unifiedExpense,
+    earmarkedSavings: unifiedEarmarked,
     netSavings,
     savingsRatePercent: Math.round(savingsRatePercent * 10) / 10,
     expenseRatioPercent: Math.round(expenseRatioPercent * 10) / 10,
@@ -915,8 +927,8 @@ export function buildReportModel(context: AggregationContext): ReportModel {
     expenseCount,
     transferCount,
     totalTransactions: activeTransactions.length,
-    avgIncomePerTx: incomeCount > 0 ? unifiedIncome / incomeCount : 0,
-    avgExpensePerTx: (expenseCount + transferCount) > 0 ? unifiedExpense / (expenseCount + transferCount) : 0,
+    avgIncomePerTx: incomeCount > 0 ? safeDiv(unifiedIncome, incomeCount) : 0,
+    avgExpensePerTx: expenseCount > 0 ? safeDiv(unifiedExpense, expenseCount) : 0,
     openingBalance: unifiedOpening,
     closingBalance,
     highestExpenseCategory: expenseCategories[0] ? {

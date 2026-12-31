@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, LayoutDashboard, History, Settings as SettingsIcon, HandCoins, Sparkles, Wallet as WalletIcon, WifiOff, ChevronDown, RefreshCw, X, BarChart3, Globe, TrendingUp, Bell, FileDown } from 'lucide-react';
-import { AppState, Wallet, Transaction, Category, Debt, DebtPayment, Account, RecurringRule, FinancialEventType, TransactionType, Subscription, ZakatPaymentRecord } from './types';
+import { AppState, Wallet, Transaction, Category, Debt, DebtPayment, Account, RecurringRule, FinancialEventType, TransactionType, Subscription, ZakatPaymentRecord, AccountingViewMode } from './types';
 import { INITIAL_CATEGORIES, DEFAULT_CURRENCIES, DEFAULT_EXCHANGE_RATES, convertCurrency } from './constants';
 import { formatLocalDateOnly } from './utils/formatters';
 import { safeAdd, safeSub } from './utils/mathPrecision';
 import { saveSecureStateSync, loadSecureStateAsync, queueSecureStateSave, flushSecureStateSave, deobfuscateData } from './utils/secureStorage';
+import { applyFavicon, isValidLogoDataUrl, saveCustomLogoToCache } from './utils/customLogo';
 import { calculateConsolidatedPosition } from './services/balanceEngine';
 import { processDueRecurringRules } from './services/recurringService';
 import { isNativeCapacitorEnvironment } from './services/biometricService';
@@ -96,6 +97,8 @@ const INITIAL_STATE: AppState = {
   lastAutoBackupTime: '',
   syncStatus: 'LOCAL_ONLY',
   language: 'ar',
+  accountingViewMode: 'strict_accounting',
+  customLogo: null,
 };
 
 function normalizeStoredState(parsed: any): AppState {
@@ -170,6 +173,14 @@ function normalizeStoredState(parsed: any): AppState {
     exchangeRates,
     userEmail: parsed.userEmail || '',
     userName: parsed.userName || 'مستخدم ثري',
+    accountingViewMode: parsed.accountingViewMode === 'cash_outflow' ? 'cash_outflow' : 'strict_accounting',
+    customLogo: parsed.customLogo && isValidLogoDataUrl(parsed.customLogo.dataUrl)
+      ? {
+          dataUrl: parsed.customLogo.dataUrl,
+          fit: parsed.customLogo.fit === 'cover' ? 'cover' : 'contain',
+          updatedAt: typeof parsed.customLogo.updatedAt === 'string' ? parsed.customLogo.updatedAt : new Date().toISOString(),
+        }
+      : null,
     isLocked: shouldLockOnOpen,
   };
 }
@@ -262,6 +273,11 @@ const App: React.FC = () => {
           // Skip redundant immediate re-encryption write for freshly hydrated state
           skipNextSaveStateRef.current = normalized;
           setState(normalized);
+          if (normalized.customLogo) {
+            saveCustomLogoToCache(normalized.customLogo);
+          } else {
+            applyFavicon(null);
+          }
           isHydratedRef.current = true;
           setIsHydrated(true);
 
@@ -1168,9 +1184,10 @@ const App: React.FC = () => {
       state.transactions,
       state.debts,
       state.isTravelMode || state.showSeparateCurrencies,
-      state.showSeparateCurrencies
+      state.showSeparateCurrencies,
+      state.accountingViewMode || 'strict_accounting'
     );
-  }, [filteredTransactions, state.transactions, state.wallets, state.currency.code, state.exchangeRates, selectedWalletId, state.debts, state.isTravelMode, state.showSeparateCurrencies]);
+  }, [filteredTransactions, state.transactions, state.wallets, state.currency.code, state.exchangeRates, selectedWalletId, state.debts, state.isTravelMode, state.showSeparateCurrencies, state.accountingViewMode]);
 
   // Global total liquidity across all wallets (for selectors and modals)
   const allWalletsLiquidityInBase = useMemo(() => {
@@ -1343,6 +1360,7 @@ const App: React.FC = () => {
           startDate: startDate || null,
           endDate: endDate || null,
           targetCurrencyCode: current.currency.code,
+          accountingViewMode: current.accountingViewMode || 'strict_accounting',
         },
       });
 
@@ -1582,6 +1600,7 @@ const App: React.FC = () => {
     };
     setState(sanitizedState);
     saveSecureStateSync(STORAGE_KEY, sanitizedState);
+    saveCustomLogoToCache(sanitizedState.customLogo || null);
   }, []);
 
   const handleSubmitTransaction = (txData: any) => {
@@ -2423,6 +2442,7 @@ const App: React.FC = () => {
                     walletSummaries={totals.walletSummaries}
                     growthRate={totals.growthRate}
                     growthComparisonText={totals.growthComparisonText}
+                    accountingViewMode={state.accountingViewMode || 'strict_accounting'}
                   />
                 )}
 
@@ -2475,6 +2495,7 @@ const App: React.FC = () => {
                     currencyCode={state.currency.code} 
                     exchangeRates={state.exchangeRates} 
                     language={activeLanguage} 
+                    accountingViewMode={state.accountingViewMode || 'strict_accounting'}
                   />
                 )}
                 {activeTab === 'debts' && (
@@ -2488,6 +2509,7 @@ const App: React.FC = () => {
                     onDeleteDebt={(id) => setState(p => ({ ...p, debts: p.debts.filter(d => d.id !== id) }))} 
                     currencySymbol={localizedCurrency.symbol} 
                     currencyCode={state.currency.code} 
+                    exchangeRates={state.exchangeRates}
                     language={activeLanguage} 
                     initialFilter={debtFilter}
                     onOpenUnifiedDebtForm={(mode, debtId, prefillPerson, debt) => {
@@ -2619,6 +2641,8 @@ const App: React.FC = () => {
                               onFilterChange={handleSelectWallet} 
                               userName={state.userName}
                               currencies={localizedCurrencies}
+                              accountingViewMode={state.accountingViewMode || 'strict_accounting'}
+                              onChangeAccountingViewMode={(mode: AccountingViewMode) => setState(p => ({ ...p, accountingViewMode: mode }))}
                           />
                         )}
                     </div>
@@ -2824,6 +2848,7 @@ const App: React.FC = () => {
               goals={state.goals}
               initialType="detailed"
               initialWalletId={selectedWalletId}
+              accountingViewMode={state.accountingViewMode || 'strict_accounting'}
               onTriggerPrint={handlePrint}
             />
           )}

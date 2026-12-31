@@ -47,7 +47,7 @@ export const FinancialReportWealthView: React.FC<WealthViewProps> = ({ model }) 
               {kpis.netSavings >= 0 ? '+' : ''}{Math.round(kpis.netSavings).toLocaleString()} <span className="text-sm font-bold text-[#8A6D3B]">{baseCurrency.symbol}</span>
             </div>
             <p className="text-[10.5px] text-slate-600 font-medium mt-1">
-              نسبة الادخار الكلية: {kpis.savingsRatePercent}%
+              {kpis.savingsRatePercent >= 0 ? `نسبة الادخار الكلية: ${kpis.savingsRatePercent}%` : `نسبة العجز الكلية: ${kpis.savingsRatePercent}%`}
             </p>
           </div>
         </div>

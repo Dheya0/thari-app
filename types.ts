@@ -310,6 +310,14 @@ export interface ZakatPaymentRecord {
   cycleYear: string;
 }
 
+export type AccountingViewMode = 'strict_accounting' | 'cash_outflow';
+
+export interface CustomLogoConfig {
+  dataUrl: string;
+  fit: 'contain' | 'cover';
+  updatedAt: string;
+}
+
 export interface AppState {
   accounts: Account[];
   activeAccountId: string;
@@ -346,4 +354,6 @@ export interface AppState {
   lastAutoBackupTime?: string; // ISO date string of last automatic backup
   syncStatus?: SyncState;
   language?: 'ar' | 'en'; // App language (Arabic / English)
+  accountingViewMode?: AccountingViewMode; // Reporting & analytics treatment for goal transfers and debts
+  customLogo?: CustomLogoConfig | null; // Optional user-uploaded custom web logo (stored locally)
 }

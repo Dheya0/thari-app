@@ -14,15 +14,16 @@
  */
 
 import { formatLocalDateOnly, normalizeDigits, sanitizeNumericInput, sanitizeMathExpressionInput, formatNumericDisplayPreview, parseArabicNumber, formatFinancialNumber } from '../utils/formatters';
-import { getDebtCalculations, getDebtRemaining } from '../utils/debtModel';
+import { getDebtCalculations, getDebtRemaining, getOverallDebtStats, groupDebtsByPerson } from '../utils/debtModel';
 import { processDueRecurringRules, calculateNextDate } from '../services/recurringService';
-import { safeAdd, safeSub, safeMul, safeDiv, roundToCurrency } from '../utils/mathPrecision';
+import { safeAdd, safeSub, safeMul, safeDiv, roundToCurrency, getCurrencyDecimalPlaces } from '../utils/mathPrecision';
 import { tryConvertCurrency, convertCurrency, DEFAULT_EXCHANGE_RATES } from '../constants';
 import { resolveHistoricalConversion, generateCoreLedger, calculateLedgerBalances } from '../services/coreLedger';
 import { BackNavigationManager } from '../utils/backNavigation';
-import { Debt, RecurringRule, Transaction, AppState, Wallet } from '../types';
+import { Debt, RecurringRule, Transaction, AppState, Wallet, Budget } from '../types';
 import { validateAndInspectBackup, mergeRestoredState, runBackupServiceTests } from '../services/backupService';
-import { recordAuditLog, getAuditLogs, clearAuditLogs, calculateWalletBalances, calculateConsolidatedPosition, calculateDateBasedGrowth } from '../services/balanceEngine';
+import { recordAuditLog, getAuditLogs, clearAuditLogs, calculateWalletBalances, calculateConsolidatedPosition, calculateDateBasedGrowth, diagnoseWalletBalanceDiscrepancies } from '../services/balanceEngine';
+import { calculateSafeToSpend } from '../services/cashflowEngine';
 import { deriveFinancialInsights } from '../utils/insights';
 import { buildExcelReportCSV, buildPrintableReportHTML } from '../services/reports/reportExportService';
 import { normalizeReportDate } from '../services/reports/reportCanvasPdfRenderer';
@@ -1074,6 +1075,151 @@ console.log('\n--- Test Suite 14: Multi-Wallet Isolation, Currency Separation, &
     assert(sanitizeMathExpressionInput('١٠٠ + ٥٠ × ٢ ÷ ٤ − ١٠') === '100+50*2/4-10', 'sanitizeMathExpressionInput normalizes Arabic digits and unicode math operators');
     assert(formatNumericDisplayPreview('12500.5') === '12,500.5', 'formatNumericDisplayPreview formats thousands with decimal intact');
     assert(formatNumericDisplayPreview('950') === null, 'formatNumericDisplayPreview returns null below 1000');
+  }
+
+  // --- Test Suite 18: Strict Accounting Engine, FX Isolation & Forecast Precision ---
+  console.log('\n--- Test Suite 18: Strict Accounting Engine & Forecast Precision ---');
+  {
+    // 18.1 — FX Unit-Mixing Fix: 10 USD on YER_ADEN wallet with exchangeRateUsed=1576 must NOT multiply by 1576x in SAR base
+    const adenWallet: Wallet = { id: 'w-aden-18', name: 'عدن', currencyCode: 'YER_ADEN', color: '#D9B978', openingBalance: 100000 };
+    const fxTx: Transaction = {
+      id: 'tx-fx-18',
+      walletId: 'w-aden-18',
+      walletCurrency: 'YER_ADEN',
+      type: 'expense',
+      amount: 10,
+      currency: 'USD',
+      convertedAmountInWalletCurrency: 15760,
+      exchangeRateUsed: 1576,
+      categoryId: 'c1',
+      date: '2026-11-10',
+      note: 'شراء بالدولار من محفظة عدن',
+      frequency: 'once',
+    };
+    const fxLedger = generateCoreLedger([adenWallet], [fxTx], [], DEFAULT_EXCHANGE_RATES, 'SAR');
+    const fxExpenseLines = fxLedger.flatMap(e => e.lines).filter(l => l.accountType === 'expense');
+    const expectedSar = convertCurrency(15760, 'YER_ADEN', 'SAR', DEFAULT_EXCHANGE_RATES);
+    assert(
+      fxExpenseLines.length === 1 && Math.abs(fxExpenseLines[0].amountInBaseCurrency - expectedSar) < 0.5 && fxExpenseLines[0].amountInBaseCurrency < 100,
+      `FX unit-mixing fix: 10 USD on YER_ADEN wallet books ~${expectedSar.toFixed(2)} SAR base (got ${fxExpenseLines[0]?.amountInBaseCurrency})`
+    );
+
+    // 18.2 — transfer_to_goal separation in 'strict_accounting' vs inclusion in 'cash_outflow'
+    const goalWallet: Wallet = { id: 'w-g-18', name: 'رئيسية', currencyCode: 'SAR', color: '#8EB9A7', openingBalance: 5000 };
+    const goalTxs: Transaction[] = [
+      { id: 'gt-inc', walletId: 'w-g-18', type: 'income', amount: 1000, currency: 'SAR', categoryId: 'c-inc', date: '2026-11-01', note: 'راتب', frequency: 'once' },
+      { id: 'gt-exp', walletId: 'w-g-18', type: 'expense', amount: 300, currency: 'SAR', categoryId: 'c-exp', date: '2026-11-02', note: 'طعام', frequency: 'once' },
+      { id: 'gt-goal', walletId: 'w-g-18', type: 'transfer_to_goal', amount: 200, currency: 'SAR', categoryId: 'goal', date: '2026-11-03', note: 'ادخار سيارة', frequency: 'once' },
+    ];
+    const strictPos = calculateConsolidatedPosition(goalTxs, [goalWallet], 'SAR', DEFAULT_EXCHANGE_RATES, null, null, goalTxs, [], false, false, 'strict_accounting');
+    const cashPos = calculateConsolidatedPosition(goalTxs, [goalWallet], 'SAR', DEFAULT_EXCHANGE_RATES, null, null, goalTxs, [], false, false, 'cash_outflow');
+    assert(
+      strictPos.totalExpenseInBase === 300 && (strictPos.earmarkedSavingsInBase || 0) === 200,
+      `strict_accounting isolates transfer_to_goal (expense=${strictPos.totalExpenseInBase}, earmarked=${strictPos.earmarkedSavingsInBase})`
+    );
+    assert(
+      cashPos.totalExpenseInBase === 500,
+      `cash_outflow counts transfer_to_goal inside expenses (expense=${cashPos.totalExpenseInBase})`
+    );
+
+    const strictReport = generateFinancialReportSync({
+      transactions: goalTxs,
+      categories: [],
+      wallets: [goalWallet],
+      baseCurrencyCode: 'SAR',
+      exchangeRates: DEFAULT_EXCHANGE_RATES,
+      params: { type: 'summary', targetCurrencyCode: 'SAR', accountingViewMode: 'strict_accounting' },
+    });
+    const cashReport = generateFinancialReportSync({
+      transactions: goalTxs,
+      categories: [],
+      wallets: [goalWallet],
+      baseCurrencyCode: 'SAR',
+      exchangeRates: DEFAULT_EXCHANGE_RATES,
+      params: { type: 'summary', targetCurrencyCode: 'SAR', accountingViewMode: 'cash_outflow' },
+    });
+    assert(
+      strictReport.kpis.totalExpense === 300 && strictReport.kpis.earmarkedSavings === 200 && cashReport.kpis.totalExpense === 500,
+      `Report aggregation respects accountingViewMode (strict exp=${strictReport.kpis.totalExpense}, earmarked=${strictReport.kpis.earmarkedSavings}, cash exp=${cashReport.kpis.totalExpense})`
+    );
+
+    // 18.3 — Negative savings rate preserved (never clamped to 0)
+    const deficitTxs: Transaction[] = [
+      { id: 'def-inc', walletId: 'w-g-18', type: 'income', amount: 1000, currency: 'SAR', categoryId: 'c-inc', date: '2026-11-01', note: 'دخل', frequency: 'once' },
+      { id: 'def-exp', walletId: 'w-g-18', type: 'expense', amount: 1250, currency: 'SAR', categoryId: 'c-exp', date: '2026-11-02', note: 'مصروف', frequency: 'once' },
+    ];
+    const deficitPos = calculateConsolidatedPosition(deficitTxs, [goalWallet], 'SAR', DEFAULT_EXCHANGE_RATES);
+    const deficitRep = generateFinancialReportSync({
+      transactions: deficitTxs,
+      categories: [],
+      wallets: [goalWallet],
+      baseCurrencyCode: 'SAR',
+      exchangeRates: DEFAULT_EXCHANGE_RATES,
+      params: { type: 'summary', targetCurrencyCode: 'SAR' },
+    });
+    assert(deficitPos.savingsRate < 0 && Math.abs(deficitPos.savingsRate - (-25)) < 0.01, `balanceEngine reports negative savingsRate (-25%, got ${deficitPos.savingsRate})`);
+    assert(deficitRep.kpis.savingsRatePercent < 0 && deficitRep.kpis.savingsRatePercent === -25, `reportAggregation reports negative savingsRatePercent (-25%, got ${deficitRep.kpis.savingsRatePercent})`);
+
+    // 18.4 — Fair MTD growth returns null when no prior baseline exists (no fake +100%)
+    const todayIso = formatLocalDateOnly(new Date());
+    const singleMonthGrowth = calculateDateBasedGrowth(
+      [{ id: 'gm-1', walletId: 'w-g-18', type: 'income', amount: 1000, currency: 'SAR', categoryId: 'c-inc', date: todayIso, note: 'راتب', frequency: 'once' }],
+      'SAR',
+      DEFAULT_EXCHANGE_RATES
+    );
+    assert(singleMonthGrowth.rate === null && singleMonthGrowth.hasBaseline === false, `calculateDateBasedGrowth returns null rate when baseline is missing (got ${singleMonthGrowth.rate})`);
+
+    // 18.5 — Debt multi-currency conversion (100 USD + 500 SAR in SAR != 600)
+    const mixedDebts: Debt[] = [
+      { id: 'dm-1', personName: 'علي', type: 'to_me', amount: 100, originalAmount: 100, paidAmount: 0, currency: 'USD', createdAt: '2026-11-01', isPaid: false, note: 'دولار' },
+      { id: 'dm-2', personName: 'علي', type: 'to_me', amount: 500, originalAmount: 500, paidAmount: 0, currency: 'SAR', createdAt: '2026-11-01', isPaid: false, note: 'ريال' },
+    ];
+    const debtStatsSar = getOverallDebtStats(mixedDebts, 'SAR', DEFAULT_EXCHANGE_RATES);
+    const expectedDebtSum = convertCurrency(100, 'USD', 'SAR', DEFAULT_EXCHANGE_RATES) + 500;
+    assert(
+      debtStatsSar.hasMixedCurrencies === true && Math.abs(debtStatsSar.totalOwedToMeRemaining - expectedDebtSum) < 0.5,
+      `Multi-currency debts converted accurately (${debtStatsSar.totalOwedToMeRemaining} vs expected ${expectedDebtSum.toFixed(2)})`
+    );
+    const personAli = groupDebtsByPerson(mixedDebts, 'SAR', DEFAULT_EXCHANGE_RATES)[0];
+    assert(
+      personAli?.byCurrency?.USD?.toMeRemaining === 100 && personAli?.byCurrency?.SAR?.toMeRemaining === 500,
+      'groupDebtsByPerson preserves native per-currency totals alongside converted total'
+    );
+
+    // 18.6 — CashflowEngine uses Core Ledger balance, recurring expenses, excludes undated debts, allows negative safeToSpendTotal
+    const cfWallet: Wallet = { id: 'w-cf-18', name: 'حساب', currencyCode: 'SAR', color: '#8EB9A7', openingBalance: 1000, currentBalance: 999999 };
+    const cfDebts: Debt[] = [
+      { id: 'cfd-undated', personName: 'سالم', type: 'on_me', amount: 5000, originalAmount: 5000, paidAmount: 0, currency: 'SAR', createdAt: '2026-11-01', isPaid: false, note: 'بدون موعد' },
+    ];
+    const cfRules: RecurringRule[] = [
+      { id: 'cfr-rent', description: 'إيجار', type: 'expense', amount: 1500, currency: 'SAR', walletId: 'w-cf-18', categoryId: 'c-rent', frequency: 'monthly', startDate: formatLocalDateOnly(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 2)), nextOccurrence: formatLocalDateOnly(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 2)), isActive: true, createdAt: '2026-11-01' },
+    ];
+    const cf = calculateSafeToSpend({
+      days: 30,
+      transactions: [],
+      wallets: [cfWallet],
+      recurringRules: cfRules,
+      debts: cfDebts,
+      budgets: [],
+      baseCurrency: { code: 'SAR', name: 'ريال سعودي', symbol: 'ر.س', icon: '' },
+      exchangeRates: DEFAULT_EXCHANGE_RATES,
+    });
+    assert(cf.availableLiquidity === 1000, `Cashflow uses Core Ledger liquidity (1000), ignoring stale currentBalance (got ${cf.availableLiquidity})`);
+    assert(cf.undatedPayablesTotal === 5000 && cf.duePayablesInPeriod === 0, `Cashflow isolates undated debts from immediate due (undated=${cf.undatedPayablesTotal}, due=${cf.duePayablesInPeriod})`);
+    assert(cf.safeToSpendTotal < 0 && cf.healthStatus === 'critical', `Cashflow allows true negative safeToSpendTotal (${cf.safeToSpendTotal}) with critical status`);
+
+    // 18.7 — Overflow-safe math for large YER amounts & currency decimal places
+    const bigYer = safeMul(250000000, 10);
+    assert(bigYer === 2500000000, `safeMul handles large YER amounts without 32-bit/scaled overflow (got ${bigYer})`);
+    assert(getCurrencyDecimalPlaces('YER_ADEN') === 0, 'getCurrencyDecimalPlaces(YER_ADEN) === 0');
+    assert(getCurrencyDecimalPlaces('KWD') === 3, 'getCurrencyDecimalPlaces(KWD) === 3');
+    assert(getCurrencyDecimalPlaces('SAR') === 2, 'getCurrencyDecimalPlaces(SAR) === 2');
+
+    // 18.8 — Negative adjustment sign in diagnoseWalletBalanceDiscrepancies
+    const adjWallet: Wallet = { id: 'w-adj-18', name: 'محفظة', currencyCode: 'SAR', color: '#D9B978', openingBalance: 1000, currentBalance: 700 };
+    const adjTx: Transaction = { id: 'tx-adj-18', walletId: 'w-adj-18', type: 'adjustment', amount: -300, currency: 'SAR', categoryId: 'adjustment', date: '2026-11-05', note: 'جرد بالنقص', frequency: 'once' };
+    const diag = diagnoseWalletBalanceDiscrepancies([adjWallet], [adjTx], DEFAULT_EXCHANGE_RATES);
+    assert(diag.isConsistent && diag.discrepantWalletsCount === 0, `diagnoseWalletBalanceDiscrepancies applies negative adjustment accurately (discrepancies=${diag.discrepantWalletsCount})`);
   }
 
   console.log('\n=============================================');

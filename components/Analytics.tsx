@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Printer, FileText, TrendingUp, TrendingDown, Minus, Filter, Sparkles, PieChart as PieChartIcon, BarChart3, Wallet as WalletIcon, Layers, Coins, Merge, Split } from 'lucide-react';
-import { Transaction, Category, Wallet, Currency } from '../types';
+import { Transaction, Category, Wallet, Currency, AccountingViewMode } from '../types';
 import { convertCurrency, DEFAULT_CURRENCIES } from '../constants';
 import { buildExecutiveCSVContentAsync, exportAndShareExecutiveCSV } from '../utils/exportHelper';
-import { safeAdd, safeSub, safeMul, safeDiv, roundToCurrency } from '../utils/mathPrecision';
+import { safeAdd, safeSub, safeMul, safeDiv, roundForCurrency } from '../utils/mathPrecision';
 import { formatLocalDateOnly } from '../utils/formatters';
+import { resolveHistoricalConversion } from '../services/coreLedger';
 
 interface AnalyticsProps {
   transactions: Transaction[];
@@ -18,6 +19,8 @@ interface AnalyticsProps {
   onFilterChange: (walletId: string | null) => void;
   userName?: string;
   currencies?: Currency[];
+  accountingViewMode?: AccountingViewMode;
+  onChangeAccountingViewMode?: (mode: AccountingViewMode) => void;
 }
 
 const Analytics: React.FC<AnalyticsProps> = ({ 
@@ -31,7 +34,9 @@ const Analytics: React.FC<AnalyticsProps> = ({
   initialWalletId, 
   onFilterChange, 
   userName = 'مستخدم ثري',
-  currencies = DEFAULT_CURRENCIES
+  currencies = DEFAULT_CURRENCIES,
+  accountingViewMode = 'strict_accounting',
+  onChangeAccountingViewMode
 }) => {
   const [chartView, setChartView] = useState<'donut' | 'bar'>('donut');
   const [chartLib, setChartLib] = useState<any>(null);
@@ -72,76 +77,109 @@ const Analytics: React.FC<AnalyticsProps> = ({
     return validTxs;
   }, [transactions, reportMode, selectedReportWallet, selectedReportCurrency]);
 
+  const walletCurrencyMap = useMemo(() => {
+    const map = new Map<string, string>();
+    wallets.forEach(w => map.set(w.id, w.currencyCode));
+    return map;
+  }, [wallets]);
+
+  const toBaseAmount = (t: Transaction): number => {
+    const raw = Math.abs(Number(t.amount) || 0);
+    if (raw === 0) return 0;
+    const txCurr = t.currency || currentCurrencyCode;
+    const walletCurr = t.walletCurrency || walletCurrencyMap.get(t.walletId) || currentCurrencyCode;
+    const conv = resolveHistoricalConversion(t, walletCurr, exchangeRates);
+    return (txCurr !== walletCurr && !conv.isLegacy)
+      ? convertCurrency(Math.abs(conv.sourceAmountInWalletCurrency), walletCurr, currentCurrencyCode, exchangeRates)
+      : convertCurrency(raw, txCurr, currentCurrencyCode, exchangeRates);
+  };
+
+  const isExpenseTx = (t: Transaction) =>
+    t.type === 'expense' || (accountingViewMode === 'cash_outflow' && t.type === 'transfer_to_goal');
+
   const stats = useMemo(() => {
     let totalIncome = 0;
     let totalExpense = 0;
+    let earmarkedSavings = 0;
 
     activeAnalyticsTxs.forEach(t => {
-      const converted = convertCurrency(Number(t.amount) || 0, t.currency || currentCurrencyCode, currentCurrencyCode, exchangeRates);
+      const converted = toBaseAmount(t);
       if (t.type === 'income') {
         totalIncome = safeAdd(totalIncome, converted);
-      } else if (t.type === 'expense' || t.type === 'transfer_to_goal') {
+      } else if (t.type === 'expense') {
         totalExpense = safeAdd(totalExpense, converted);
+      } else if (t.type === 'transfer_to_goal') {
+        if (accountingViewMode === 'cash_outflow') {
+          totalExpense = safeAdd(totalExpense, converted);
+        } else {
+          earmarkedSavings = safeAdd(earmarkedSavings, converted);
+        }
       }
     });
     
     const netSavings = safeSub(totalIncome, totalExpense);
-    const savingsRatio = totalIncome > 0 ? Math.max(0, Math.round(safeMul(safeDiv(netSavings, totalIncome), 100))) : 0;
+    const savingsRatio = totalIncome > 0
+      ? Math.round(safeMul(safeDiv(netSavings, totalIncome), 100))
+      : (totalExpense > 0 ? -100 : 0);
         
     return { 
-      totalIncome: roundToCurrency(totalIncome), 
-      totalExpense: roundToCurrency(totalExpense), 
-      netSavings: roundToCurrency(netSavings), 
+      totalIncome: roundForCurrency(totalIncome, currentCurrencyCode), 
+      totalExpense: roundForCurrency(totalExpense, currentCurrencyCode), 
+      earmarkedSavings: roundForCurrency(earmarkedSavings, currentCurrencyCode),
+      netSavings: roundForCurrency(netSavings, currentCurrencyCode), 
       savingsRatio 
     };
-  }, [activeAnalyticsTxs, currentCurrencyCode, exchangeRates]);
+  }, [activeAnalyticsTxs, currentCurrencyCode, exchangeRates, accountingViewMode, walletCurrencyMap]);
 
   const momStats = useMemo(() => {
     const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-    const prevMonth = currentMonth === 0 ? 11 : currentMonth - 1;
-    const prevYear = currentMonth === 0 ? currentYear - 1 : currentYear;
+    const curStart = formatLocalDateOnly(new Date(now.getFullYear(), now.getMonth(), 1));
+    const curEnd = formatLocalDateOnly(now);
+    const prevMonthLastDay = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+    const comparedDay = Math.min(now.getDate(), prevMonthLastDay);
+    const prevStart = formatLocalDateOnly(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    const prevWindowEnd = formatLocalDateOnly(new Date(now.getFullYear(), now.getMonth() - 1, comparedDay));
 
-    const getMonthlyTotal = (month: number, year: number, type: 'income' | 'expense') => {
-      let sum = 0;
-      activeAnalyticsTxs.forEach(t => {
-        const d = new Date(t.date);
-        const matchType = type === 'expense' ? (t.type === 'expense' || t.type === 'transfer_to_goal') : t.type === 'income';
-        if (d.getMonth() === month && d.getFullYear() === year && matchType) {
-          const converted = convertCurrency(Number(t.amount) || 0, t.currency || currentCurrencyCode, currentCurrencyCode, exchangeRates);
-          sum = safeAdd(sum, converted);
-        }
-      });
-      return sum;
-    };
+    let curInc = 0;
+    let curExp = 0;
+    let prevInc = 0;
+    let prevExp = 0;
 
-    const curInc = getMonthlyTotal(currentMonth, currentYear, 'income');
-    const curExp = getMonthlyTotal(currentMonth, currentYear, 'expense');
-    const prevInc = getMonthlyTotal(prevMonth, prevYear, 'income');
-    const prevExp = getMonthlyTotal(prevMonth, prevYear, 'expense');
+    activeAnalyticsTxs.forEach(t => {
+      const dateStr = (t.date || '').slice(0, 10);
+      if (!dateStr) return;
+      const converted = toBaseAmount(t);
+      if (dateStr >= curStart && dateStr <= curEnd) {
+        if (t.type === 'income') curInc = safeAdd(curInc, converted);
+        else if (isExpenseTx(t)) curExp = safeAdd(curExp, converted);
+      } else if (dateStr >= prevStart && dateStr <= prevWindowEnd) {
+        if (t.type === 'income') prevInc = safeAdd(prevInc, converted);
+        else if (isExpenseTx(t)) prevExp = safeAdd(prevExp, converted);
+      }
+    });
 
-    const calcChange = (cur: number, prev: number) => {
-      if (prev === 0) return cur > 0 ? 100 : 0;
+    const calcChange = (cur: number, prev: number): number | null => {
+      if (prev === 0) return null;
       return safeMul(safeDiv(safeSub(cur, prev), prev), 100);
     };
 
     return {
+      comparedDay,
       incomeChange: calcChange(curInc, prevInc),
       expenseChange: calcChange(curExp, prevExp),
-      curInc: roundToCurrency(curInc), 
-      curExp: roundToCurrency(curExp),
-      prevInc: roundToCurrency(prevInc),
-      prevExp: roundToCurrency(prevExp)
+      curInc: roundForCurrency(curInc, currentCurrencyCode), 
+      curExp: roundForCurrency(curExp, currentCurrencyCode),
+      prevInc: roundForCurrency(prevInc, currentCurrencyCode),
+      prevExp: roundForCurrency(prevExp, currentCurrencyCode)
     };
-  }, [activeAnalyticsTxs, currentCurrencyCode, exchangeRates]);
+  }, [activeAnalyticsTxs, currentCurrencyCode, exchangeRates, accountingViewMode, walletCurrencyMap]);
 
   const expenseData = useMemo(() => {
-    const expenses = activeAnalyticsTxs.filter(t => t.type === 'expense' || t.type === 'transfer_to_goal');
+    const expenses = activeAnalyticsTxs.filter(t => isExpenseTx(t));
     const categoryTotals: Record<string, number> = {};
     
     expenses.forEach(t => { 
-      const convertedAmount = convertCurrency(Number(t.amount) || 0, t.currency || currentCurrencyCode, currentCurrencyCode, exchangeRates);
+      const convertedAmount = toBaseAmount(t);
       categoryTotals[t.categoryId] = safeAdd(categoryTotals[t.categoryId] || 0, convertedAmount); 
     });
 
@@ -149,11 +187,11 @@ const Analytics: React.FC<AnalyticsProps> = ({
       const cat = categories.find(c => c.id === catId);
       return { 
         name: cat?.name || 'أخرى', 
-        value: roundToCurrency(categoryTotals[catId]), 
+        value: roundForCurrency(categoryTotals[catId], currentCurrencyCode), 
         color: cat?.color || '#f59e0b' 
       };
     }).sort((a, b) => b.value - a.value);
-  }, [activeAnalyticsTxs, categories, currentCurrencyCode, exchangeRates]);
+  }, [activeAnalyticsTxs, categories, currentCurrencyCode, exchangeRates, accountingViewMode, walletCurrencyMap]);
 
   // Handle report triggers with selected scopes
   const handleTriggerPrint = (type: 'summary' | 'detailed') => {
@@ -218,8 +256,12 @@ const Analytics: React.FC<AnalyticsProps> = ({
             </div>
           </div>
           <div className="text-left">
-            <span className="text-[10px] font-black text-[#D9B978] bg-[#D9B978]/15 px-3 py-1 rounded-full border border-[#D9B978]/30">
-              وفر {stats.savingsRatio}%
+            <span className={`text-[10px] font-black px-3 py-1 rounded-xl border ${
+              stats.savingsRatio >= 0
+                ? 'text-[#8EB9A7] bg-[#8EB9A7]/10 border-[#8EB9A7]/30'
+                : 'text-[#C98387] bg-[#C98387]/10 border-[#C98387]/30'
+            }`} dir="ltr">
+              {stats.savingsRatio >= 0 ? `وفر ${stats.savingsRatio}%` : `عجز ${stats.savingsRatio}%`}
             </span>
           </div>
         </div>
@@ -229,11 +271,15 @@ const Analytics: React.FC<AnalyticsProps> = ({
           <div className="bg-[#0A0D10] p-4 rounded-2xl border border-white/5">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                <TrendingUp size={13} className="text-[#8EB9A7]" /> واردات الشهر
+                <TrendingUp size={13} className="text-[#8EB9A7]" /> واردات الشهر (أول {momStats.comparedDay} يوم)
               </span>
-              <div className={`flex items-center text-[10px] font-black px-1.5 py-0.5 rounded ${momStats.incomeChange >= 0 ? 'bg-[#8EB9A7]/15 text-[#8EB9A7]' : 'bg-[#C98387]/15 text-[#C98387]'}`}>
-                {momStats.incomeChange > 0 ? '+' : ''}{momStats.incomeChange.toFixed(1)}%
-              </div>
+              {momStats.incomeChange === null ? (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/5 text-slate-400" title="لا توجد بيانات مماثلة من الشهر السابق">—</span>
+              ) : (
+                <div className={`flex items-center text-[10px] font-black px-1.5 py-0.5 rounded ${momStats.incomeChange >= 0 ? 'bg-[#8EB9A7]/15 text-[#8EB9A7]' : 'bg-[#C98387]/15 text-[#C98387]'}`} dir="ltr">
+                  {momStats.incomeChange > 0 ? '+' : ''}{momStats.incomeChange.toFixed(1)}%
+                </div>
+              )}
             </div>
             <p className="text-base sm:text-lg font-black text-[#F4F1EA] dir-ltr text-right">
               +{Math.round(momStats.curInc).toLocaleString()} <span className="text-xs text-slate-400">{currencySymbol}</span>
@@ -244,17 +290,27 @@ const Analytics: React.FC<AnalyticsProps> = ({
           <div className="bg-[#0A0D10] p-4 rounded-2xl border border-white/5">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                <TrendingDown size={13} className="text-[#C98387]" /> منصرفات الشهر
+                <TrendingDown size={13} className="text-[#C98387]" /> منصرفات الشهر (أول {momStats.comparedDay} يوم)
               </span>
-              <div className={`flex items-center text-[10px] font-black px-1.5 py-0.5 rounded ${momStats.expenseChange <= 0 ? 'bg-[#8EB9A7]/15 text-[#8EB9A7]' : 'bg-[#C98387]/15 text-[#C98387]'}`}>
-                {momStats.expenseChange > 0 ? '+' : ''}{momStats.expenseChange.toFixed(1)}%
-              </div>
+              {momStats.expenseChange === null ? (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/5 text-slate-400" title="لا توجد بيانات مماثلة من الشهر السابق">—</span>
+              ) : (
+                <div className={`flex items-center text-[10px] font-black px-1.5 py-0.5 rounded ${momStats.expenseChange <= 0 ? 'bg-[#8EB9A7]/15 text-[#8EB9A7]' : 'bg-[#C98387]/15 text-[#C98387]'}`} dir="ltr">
+                  {momStats.expenseChange > 0 ? '+' : ''}{momStats.expenseChange.toFixed(1)}%
+                </div>
+              )}
             </div>
             <p className="text-base sm:text-lg font-black text-[#F4F1EA] dir-ltr text-right">
               -{Math.round(momStats.curExp).toLocaleString()} <span className="text-xs text-slate-400">{currencySymbol}</span>
             </p>
           </div>
         </div>
+        {accountingViewMode === 'strict_accounting' && stats.earmarkedSavings > 0 && (
+          <div className="text-[11px] font-bold text-[#D9B978] bg-[#D9B978]/10 border border-[#D9B978]/20 px-3 py-2 rounded-xl flex items-center justify-between">
+            <span>تحويلات مخصصة للأهداف (خارج المصروف التشغيلي)</span>
+            <span className="font-numeric" dir="ltr">{Math.round(stats.earmarkedSavings).toLocaleString()} {currencySymbol}</span>
+          </div>
+        )}
       </div>
 
       {/* Analytics Scope Filter (دمج المحافظ أو فصل العملات في الرسوم البيانية) */}
@@ -387,6 +443,32 @@ const Analytics: React.FC<AnalyticsProps> = ({
                   );
                 })}
               </select>
+            </div>
+          </div>
+        )}
+
+        {onChangeAccountingViewMode && (
+          <div className="pt-2 border-t border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-400">طريقة احتساب تحويلات الأهداف في التحليل:</span>
+            <div className="grid grid-cols-2 gap-1 bg-[#0A0D10] p-1 rounded-xl border border-white/10">
+              <button
+                type="button"
+                onClick={() => onChangeAccountingViewMode('strict_accounting')}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                  accountingViewMode === 'strict_accounting' ? 'bg-[#D9B978] text-[#0A0D10]' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                فصل محاسبي دقيق
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeAccountingViewMode('cash_outflow')}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                  accountingViewMode === 'cash_outflow' ? 'bg-[#D9B978] text-[#0A0D10]' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                تدفق نقدي كلي
+              </button>
             </div>
           </div>
         )}

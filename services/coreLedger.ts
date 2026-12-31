@@ -12,6 +12,7 @@
  */
 
 import { 
+  AccountingViewMode,
   FinancialEventType, 
   JournalEntry, 
   JournalLine, 
@@ -191,6 +192,8 @@ export interface LedgerWalletBalance {
   outflows: number;
   transfersIn: number;
   transfersOut: number;
+  financingInflows?: number;
+  financingOutflows?: number;
   adjustments: number;
 }
 
@@ -212,6 +215,7 @@ export interface ConsolidatedLedgerSummary {
   totalLiabilitiesInBase: number;
   totalIncomeInBase: number;
   totalExpenseInBase: number;
+  earmarkedSavingsInBase: number;
   netCashFlowInBase: number;
   journalEntriesCount: number;
   isBalanced: boolean;
@@ -228,9 +232,10 @@ export function generateCoreLedger(
   debts: Debt[],
   exchangeRates: Record<string, number> = DEFAULT_EXCHANGE_RATES,
   baseCurrencyCode: string = 'SAR',
-  options?: { skipSort?: boolean }
+  options?: { skipSort?: boolean; accountingViewMode?: AccountingViewMode }
 ): JournalEntry[] {
   const journal: JournalEntry[] = [];
+  const accountingViewMode: AccountingViewMode = options?.accountingViewMode || 'strict_accounting';
   const activeTxs = (transactions || []).filter(t => !t.isDeleted);
   const activeWallets = wallets || [];
   const activeDebts = debts || [];
@@ -239,18 +244,23 @@ export function generateCoreLedger(
     walletMap.set(activeWallets[i].id, activeWallets[i]);
   }
 
-  // Helper to safely get exchange rate snapshot
+  // Helper to safely get global exchange rate snapshot (base = SAR table)
   const getRateSnapshot = (currency: string): number => {
-    return exchangeRates[currency] || DEFAULT_EXCHANGE_RATES[currency] || 1;
+    const normalized = currency === 'YER' ? 'YER_ADEN' : currency;
+    const rate = exchangeRates[normalized] ?? DEFAULT_EXCHANGE_RATES[normalized];
+    return rate && rate > 0 ? rate : 1;
   };
 
-  // Helper to calculate base currency amount with frozen rate snapshot
-  const calcBaseAmount = (amount: number, currency: string, customRate?: number): number => {
-    if (currency === baseCurrencyCode) return amount;
-    const rate = customRate || getRateSnapshot(currency);
-    const baseRate = getRateSnapshot(baseCurrencyCode);
+  // Helper to convert an amount from a known currency into baseCurrencyCode using global table rates ONLY.
+  // Never pass a pair rate (e.g. USD->YER_ADEN) into this function!
+  const calcBaseAmount = (amount: number, currency: string): number => {
+    const normalized = currency === 'YER' ? 'YER_ADEN' : currency;
+    const normalizedBase = baseCurrencyCode === 'YER' ? 'YER_ADEN' : baseCurrencyCode;
+    if (normalized === normalizedBase) return amount;
+    const rate = getRateSnapshot(normalized);
+    const baseRate = getRateSnapshot(normalizedBase);
     if (baseRate <= 0) return amount;
-    return (amount * rate) / baseRate;
+    return safeDiv(safeMul(amount, rate), baseRate);
   };
 
   // 1. OPENING BALANCES (Equity -> Assets)
@@ -260,7 +270,7 @@ export function generateCoreLedger(
       const isPositive = openingBal > 0;
       const absOpening = Math.abs(openingBal);
       const rate = getRateSnapshot(wallet.currencyCode);
-      const absBaseAmount = Math.abs(calcBaseAmount(absOpening, wallet.currencyCode, rate));
+      const absBaseAmount = Math.abs(calcBaseAmount(absOpening, wallet.currencyCode));
 
       journal.push({
         id: `entry-open-${wallet.id}`,
@@ -326,7 +336,11 @@ export function generateCoreLedger(
     const conversion = resolveHistoricalConversion(tx, walletCurrency, exchangeRates);
     const amountInSourceWallet = conversion.sourceAmountInWalletCurrency;
     const rate = conversion.effectiveRate;
-    const baseAmount = calcBaseAmount(conversion.sourceAmount, conversion.sourceCurrency, rate);
+    // Compute base-currency valuation using the historically converted host-wallet amount
+    // (or source amount if same currency) via global rate table — eliminates pair-vs-global FX unit mixing.
+    const baseAmount = (txCurrency !== walletCurrency && !conversion.isLegacy)
+      ? calcBaseAmount(amountInSourceWallet, walletCurrency)
+      : calcBaseAmount(conversion.sourceAmount, conversion.sourceCurrency);
 
     // Financing flow: Debt Payment or Initial Loan/Borrowing directly on wallet
     if (tx.isFinancing) {
@@ -462,8 +476,46 @@ export function generateCoreLedger(
       return;
     }
 
-    if (tx.type === 'expense' || tx.type === 'transfer_to_goal') {
-      // EXPENSE: Debit Expense Category Account, Credit Asset Wallet
+    if (tx.type === 'transfer_to_goal' && accountingViewMode === 'strict_accounting') {
+      // STRICT ACCOUNTING: Goal contribution is earmarked savings (reallocation), NOT consumption expense
+      journal.push({
+        id: `entry-tx-${tx.id}`,
+        eventId: tx.id,
+        eventType: 'transfer',
+        date: tx.date,
+        timestamp: tx.createdAt || `${tx.date}T12:00:00.000Z`,
+        description: tx.note || 'تحويل ادخاري مخصص لهدف',
+        sourceWalletId: tx.walletId,
+        metadata: { isGoalTransfer: true },
+        lines: [
+          {
+            id: `line-tx-dr-${tx.id}`,
+            accountId: `goal-savings-${tx.categoryId || 'general'}`,
+            accountName: 'ادخار مخصص للأهداف',
+            accountType: 'equity',
+            debit: amount,
+            credit: 0,
+            currency: txCurrency,
+            rateSnapshot: rate,
+            amountInBaseCurrency: baseAmount,
+            note: tx.note || 'تحويل ادخاري لهدف'
+          },
+          {
+            id: `line-tx-cr-${tx.id}`,
+            accountId: tx.walletId,
+            accountName: sourceWallet?.name || 'محفظة',
+            accountType: 'asset',
+            debit: 0,
+            credit: amountInSourceWallet,
+            currency: walletCurrency,
+            rateSnapshot: getRateSnapshot(walletCurrency),
+            amountInBaseCurrency: baseAmount,
+            note: tx.note
+          }
+        ]
+      });
+    } else if (tx.type === 'expense' || tx.type === 'transfer_to_goal') {
+      // EXPENSE (or Goal Transfer in cash_outflow mode): Debit Expense Category Account, Credit Asset Wallet
       journal.push({
         id: `entry-tx-${tx.id}`,
         eventId: tx.id,
@@ -472,11 +524,12 @@ export function generateCoreLedger(
         timestamp: tx.createdAt || `${tx.date}T12:00:00.000Z`,
         description: tx.note || 'مصروف',
         sourceWalletId: tx.walletId,
+        metadata: tx.type === 'transfer_to_goal' ? { isGoalTransfer: true } : undefined,
         lines: [
           {
             id: `line-tx-dr-${tx.id}`,
             accountId: tx.categoryId || 'general-expense',
-            accountName: 'مصروفات',
+            accountName: tx.type === 'transfer_to_goal' ? 'تحويل للأهداف والادخار' : 'مصروفات',
             accountType: 'expense',
             debit: amount,
             credit: 0,
@@ -632,7 +685,7 @@ export function generateCoreLedger(
 
     const debtCurrency = debt.currency || 'SAR';
     const rate = getRateSnapshot(debtCurrency);
-    const baseAmount = calcBaseAmount(originalAmount, debtCurrency, rate);
+    const baseAmount = calcBaseAmount(originalAmount, debtCurrency);
 
     // Initial Debt Event
     if (debtsWithInitialFundingTx.has(debt.id)) {
@@ -931,6 +984,8 @@ export function calculateLedgerBalances(
       outflows: 0,
       transfersIn: 0,
       transfersOut: 0,
+      financingInflows: 0,
+      financingOutflows: 0,
       adjustments: 0
     };
   });
@@ -951,21 +1006,22 @@ export function calculateLedgerBalances(
 
   let totalIncomeInBase = 0;
   let totalExpenseInBase = 0;
+  let earmarkedSavingsInBase = 0;
   let isBalanced = true;
 
   // Process all ledger lines
   journal.forEach(entry => {
     // Validate entry double-entry balance
-    const entryDebits = entry.lines.reduce((sum, l) => sum + l.debit, 0);
-    const entryCredits = entry.lines.reduce((sum, l) => sum + l.credit, 0);
-    if (Math.abs(entryDebits - entryCredits) > 0.01) {
+    const entryDebits = entry.lines.reduce((sum, l) => safeAdd(sum, l.debit), 0);
+    const entryCredits = entry.lines.reduce((sum, l) => safeAdd(sum, l.credit), 0);
+    if (Math.abs(safeSub(entryDebits, entryCredits)) > 0.01) {
       // Multi-currency legs may differ in native amounts; verify equality in base currency terms
-      const debitsSumBase = entry.lines.reduce((s, l) => s + (l.debit > 0 ? l.amountInBaseCurrency : 0), 0);
-      const creditsSumBase = entry.lines.reduce((s, l) => s + (l.credit > 0 ? l.amountInBaseCurrency : 0), 0);
+      const debitsSumBase = entry.lines.reduce((s, l) => safeAdd(s, l.debit > 0 ? l.amountInBaseCurrency : 0), 0);
+      const creditsSumBase = entry.lines.reduce((s, l) => safeAdd(s, l.credit > 0 ? l.amountInBaseCurrency : 0), 0);
       // Tolerance covers legitimate FX spread: user-entered transfer rates may deviate slightly
       // from the exchange-rate table snapshot used for base conversion.
       const tolerance = Math.max(0.01, 0.02 * Math.min(debitsSumBase, creditsSumBase));
-      if (Math.abs(debitsSumBase - creditsSumBase) > tolerance) {
+      if (Math.abs(safeSub(debitsSumBase, creditsSumBase)) > tolerance) {
         isBalanced = false;
       }
     }
@@ -974,71 +1030,81 @@ export function calculateLedgerBalances(
       // Wallet asset accounts
       if (line.accountType === 'asset' && walletBalances[line.accountId]) {
         const wBal = walletBalances[line.accountId];
-        wBal.totalDebits += line.debit;
-        wBal.totalCredits += line.credit;
-        wBal.currentBalance = wBal.totalDebits - wBal.totalCredits;
+        wBal.totalDebits = safeAdd(wBal.totalDebits, line.debit);
+        wBal.totalCredits = safeAdd(wBal.totalCredits, line.credit);
+        wBal.currentBalance = safeSub(wBal.totalDebits, wBal.totalCredits);
 
         if (entry.eventType === 'income') {
-          wBal.inflows += line.debit;
+          wBal.inflows = safeAdd(wBal.inflows, line.debit);
         } else if (entry.eventType === 'expense') {
-          wBal.outflows += line.credit;
+          wBal.outflows = safeAdd(wBal.outflows, line.credit);
         } else if (entry.eventType === 'transfer') {
-          if (line.debit > 0) wBal.transfersIn += line.debit;
-          if (line.credit > 0) wBal.transfersOut += line.credit;
+          if (line.debit > 0) wBal.transfersIn = safeAdd(wBal.transfersIn, line.debit);
+          if (line.credit > 0) wBal.transfersOut = safeAdd(wBal.transfersOut, line.credit);
         } else if (entry.eventType === 'balance_adjustment' && entry.id.startsWith('entry-tx-')) {
-          wBal.adjustments += (line.debit - line.credit);
+          wBal.adjustments = safeAdd(wBal.adjustments, safeSub(line.debit, line.credit));
         } else if (entry.eventType === 'debt_repayment') {
-          if (line.debit > 0) wBal.inflows += line.debit;
-          if (line.credit > 0) wBal.outflows += line.credit;
+          if (line.debit > 0) wBal.financingInflows = safeAdd(wBal.financingInflows || 0, line.debit);
+          if (line.credit > 0) wBal.financingOutflows = safeAdd(wBal.financingOutflows || 0, line.credit);
         } else if (entry.eventType === 'debt_to_me' && line.credit > 0) {
-          wBal.outflows += line.credit;
+          wBal.financingOutflows = safeAdd(wBal.financingOutflows || 0, line.credit);
         } else if (entry.eventType === 'debt_on_me' && line.debit > 0) {
-          wBal.inflows += line.debit;
+          wBal.financingInflows = safeAdd(wBal.financingInflows || 0, line.debit);
         }
       }
 
-      // Income / Expense summary in base
+      // Income / Expense / Earmarked Savings summary in base
       if (line.accountType === 'income') {
-        totalIncomeInBase += line.amountInBaseCurrency;
+        totalIncomeInBase = safeAdd(totalIncomeInBase, line.amountInBaseCurrency);
       } else if (line.accountType === 'expense') {
-        totalExpenseInBase += line.amountInBaseCurrency;
+        totalExpenseInBase = safeAdd(totalExpenseInBase, line.amountInBaseCurrency);
+      } else if (entry.metadata?.isGoalTransfer && line.accountType === 'equity' && line.debit > 0) {
+        earmarkedSavingsInBase = safeAdd(earmarkedSavingsInBase, line.amountInBaseCurrency);
       }
 
       // Debt accounts tracking
       if (entry.debtId && debtBalances[entry.debtId]) {
         const dBal = debtBalances[entry.debtId];
         if (dBal.type === 'to_me' && line.accountType === 'receivable' && line.credit > 0) {
-          dBal.totalPaid += line.credit;
+          dBal.totalPaid = safeAdd(dBal.totalPaid, line.credit);
         } else if (dBal.type === 'on_me' && line.accountType === 'payable' && line.debit > 0) {
-          dBal.totalPaid += line.debit;
+          dBal.totalPaid = safeAdd(dBal.totalPaid, line.debit);
         }
-        dBal.remainingBalance = Math.max(0, dBal.originalAmount - dBal.totalPaid);
+        dBal.remainingBalance = Math.max(0, safeSub(dBal.originalAmount, dBal.totalPaid));
         dBal.isSettled = dBal.remainingBalance <= 0.01;
       }
     });
   });
 
-  // Calculate Net Worth & Balance Sheet Projections from Ledger
+  // Helper using both custom exchangeRates and DEFAULT_EXCHANGE_RATES fallback
+  const getSpotRate = (currency: string): number => {
+    const normalized = currency === 'YER' ? 'YER_ADEN' : currency;
+    const rate = exchangeRates[normalized] ?? DEFAULT_EXCHANGE_RATES[normalized];
+    return rate && rate > 0 ? rate : 1;
+  };
+  const baseSpotRate = getSpotRate(baseCurrencyCode);
+
+  // Calculate Net Worth & Balance Sheet Projections from Ledger (spot closing rate)
   let totalAssetsInBase = 0;
   Object.values(walletBalances).forEach(wb => {
-    const rate = exchangeRates[wb.currencyCode] || 1;
-    totalAssetsInBase += (wb.currentBalance * rate) / (exchangeRates[baseCurrencyCode] || 1);
+    const rate = getSpotRate(wb.currencyCode);
+    totalAssetsInBase = safeAdd(totalAssetsInBase, safeDiv(safeMul(wb.currentBalance, rate), baseSpotRate));
   });
 
   let totalReceivablesInBase = 0;
   let totalLiabilitiesInBase = 0;
   Object.values(debtBalances).forEach(db => {
-    const rate = exchangeRates[db.currency] || 1;
-    const valInBase = (db.remainingBalance * rate) / (exchangeRates[baseCurrencyCode] || 1);
+    const rate = getSpotRate(db.currency);
+    const valInBase = safeDiv(safeMul(db.remainingBalance, rate), baseSpotRate);
     if (db.type === 'to_me') {
-      totalReceivablesInBase += valInBase;
+      totalReceivablesInBase = safeAdd(totalReceivablesInBase, valInBase);
     } else {
-      totalLiabilitiesInBase += valInBase;
+      totalLiabilitiesInBase = safeAdd(totalLiabilitiesInBase, valInBase);
     }
   });
 
-  const netWorthInBase = totalAssetsInBase + totalReceivablesInBase - totalLiabilitiesInBase;
-  const netCashFlowInBase = totalIncomeInBase - totalExpenseInBase;
+  const netWorthInBase = safeSub(safeAdd(totalAssetsInBase, totalReceivablesInBase), totalLiabilitiesInBase);
+  const netCashFlowInBase = safeSub(totalIncomeInBase, totalExpenseInBase);
 
   return {
     netWorthInBase,
@@ -1047,6 +1113,7 @@ export function calculateLedgerBalances(
     totalLiabilitiesInBase,
     totalIncomeInBase,
     totalExpenseInBase,
+    earmarkedSavingsInBase,
     netCashFlowInBase,
     journalEntriesCount: journal.length,
     isBalanced,

@@ -1,10 +1,11 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Target, TriangleAlert, Award, TrendingUp, Sparkles, AlertCircle, Coins, ShieldCheck, Play, Trash2, Calendar, Wallet as WalletIcon, Filter } from 'lucide-react';
-import { Budget, Category, Transaction, Wallet } from '../types';
+import { Target, TriangleAlert, TrendingUp, AlertCircle, ShieldCheck, Trash2, Calendar, Wallet as WalletIcon } from 'lucide-react';
+import { Budget, Category, Transaction, Wallet, AccountingViewMode } from '../types';
 import { getLocalizedCurrency, getTranslation, LanguageKey } from '../utils/translations';
-import { parseArabicNumber, formatFinancialNumber, sanitizeNumericInput } from '../utils/formatters';
+import { parseArabicNumber, formatFinancialNumber } from '../utils/formatters';
 import { convertCurrency, DEFAULT_EXCHANGE_RATES } from '../constants';
-import { safeAdd, safeSub, safeMul, safeDiv, roundToCurrency } from '../utils/mathPrecision';
+import { safeAdd, safeSub, safeMul, safeDiv, roundForCurrency } from '../utils/mathPrecision';
+import { resolveHistoricalConversion } from '../services/coreLedger';
 import { NativeHaptics } from '../services/nativeServices';
 import { NumericInput } from './ui/NumericInput';
 
@@ -21,6 +22,7 @@ interface BudgetManagerProps {
   currencyCode?: string;
   exchangeRates?: Record<string, number>;
   language?: LanguageKey;
+  accountingViewMode?: AccountingViewMode;
 }
 
 type BudgetPeriod = 'current_month' | 'last_month' | 'all_time';
@@ -37,7 +39,8 @@ const BudgetManager: React.FC<BudgetManagerProps> = ({
   currencySymbol,
   currencyCode = 'SAR',
   exchangeRates = DEFAULT_EXCHANGE_RATES,
-  language = 'ar'
+  language = 'ar',
+  accountingViewMode = 'strict_accounting'
 }) => {
   const t = getTranslation(language);
   const isRtl = language === 'ar';
@@ -79,69 +82,107 @@ const BudgetManager: React.FC<BudgetManagerProps> = ({
     });
   }, [transactions, periodFilter, activeWalletFilter]);
 
-  // 1. Calculate General Financial KPIs & Abundance Score (تنمية العوائد والادخار)
-  const abundanceData = useMemo(() => {
-    let totalIncome = 0;
-    let totalExpense = 0;
+  const walletCurrencyMap = useMemo(() => {
+    const map = new Map<string, string>();
+    wallets.forEach(w => map.set(w.id, w.currencyCode));
+    return map;
+  }, [wallets]);
 
-    activeTxs.forEach(t => {
-      const conv = convertCurrency(Number(t.amount) || 0, t.currency || currencyCode, currencyCode, exchangeRates);
-      if (t.type === 'income') {
-        totalIncome = safeAdd(totalIncome, conv);
-      } else if (t.type === 'expense') {
-        totalExpense = safeAdd(totalExpense, conv);
-      }
-    });
-    
-    // Calculate investments or savings allocation
-    const savings = Math.max(0, safeSub(totalIncome, totalExpense));
-    const savingsRate = totalIncome > 0 ? safeMul(safeDiv(savings, totalIncome), 100) : 0;
-    
-    // Abundance score out of 100
-    const savingsScore = Math.min(40, (savingsRate / 30) * 40);
-    
-    let activeBudgetsExceeded = 0;
-    budgets.forEach(b => {
-      let spent = 0;
-      activeTxs
-        .filter(t => t.categoryId === b.categoryId && t.type === 'expense')
-        .forEach(t => {
-          const conv = convertCurrency(Number(t.amount) || 0, t.currency || currencyCode, currencyCode, exchangeRates);
-          spent = safeAdd(spent, conv);
-        });
-      if (spent > b.amount) activeBudgetsExceeded++;
-    });
-
-    const adherenceScore = Math.max(0, 30 - (activeBudgetsExceeded * 10));
-    const investmentScore = totalIncome > 0 ? 30 : 15;
-
-    const finalAbundanceScore = Math.round(savingsScore + adherenceScore + investmentScore);
-    const burnRate = totalExpense;
-
-    return {
-      savings,
-      savingsRate,
-      abundanceScore: finalAbundanceScore,
-      burnRate,
-      activeBudgetsExceeded
-    };
-  }, [activeTxs, budgets, currencyCode, exchangeRates]);
+  const toBaseAmount = (tx: Transaction): number => {
+    const raw = Math.abs(Number(tx.amount) || 0);
+    if (raw === 0) return 0;
+    const txCurr = tx.currency || currencyCode;
+    const walletCurr = tx.walletCurrency || walletCurrencyMap.get(tx.walletId) || currencyCode;
+    const conv = resolveHistoricalConversion(tx, walletCurr, exchangeRates);
+    return (txCurr !== walletCurr && !conv.isLegacy)
+      ? convertCurrency(Math.abs(conv.sourceAmountInWalletCurrency), walletCurr, currencyCode, exchangeRates)
+      : convertCurrency(raw, txCurr, currencyCode, exchangeRates);
+  };
 
   const budgetStats = useMemo(() => {
     return budgets.map(b => {
       const category = categories.find(c => c.id === b.categoryId);
+      const limitInBase = b.currencyCode && b.currencyCode !== currencyCode
+        ? convertCurrency(b.amount, b.currencyCode, currencyCode, exchangeRates)
+        : b.amount;
       let spent = 0;
       activeTxs
-        .filter(t => t.categoryId === b.categoryId && t.type === 'expense')
+        .filter(t => t.categoryId === b.categoryId && (t.type === 'expense' || (accountingViewMode === 'cash_outflow' && t.type === 'transfer_to_goal')))
         .forEach(t => {
-          const conv = convertCurrency(Number(t.amount) || 0, t.currency || currencyCode, currencyCode, exchangeRates);
-          spent = safeAdd(spent, conv);
+          spent = safeAdd(spent, toBaseAmount(t));
         });
-      const percentage = b.amount > 0 ? safeMul(safeDiv(spent, b.amount), 100) : 0;
-      
-      return { ...b, category, spent: roundToCurrency(spent), percentage };
+      const percentage = limitInBase > 0 ? safeMul(safeDiv(spent, limitInBase), 100) : 0;
+
+      return {
+        ...b,
+        amount: roundForCurrency(limitInBase, currencyCode),
+        category,
+        spent: roundForCurrency(spent, currencyCode),
+        percentage
+      };
     });
-  }, [budgets, categories, activeTxs, currencyCode, exchangeRates]);
+  }, [budgets, categories, activeTxs, currencyCode, exchangeRates, accountingViewMode, walletCurrencyMap]);
+
+  // Real, auditable budget & cashflow KPIs (no artificial score)
+  const kpiData = useMemo(() => {
+    let totalIncome = 0;
+    let totalExpense = 0;
+    let earmarkedSavings = 0;
+
+    activeTxs.forEach(tx => {
+      const conv = toBaseAmount(tx);
+      if (tx.type === 'income') {
+        totalIncome = safeAdd(totalIncome, conv);
+      } else if (tx.type === 'expense') {
+        totalExpense = safeAdd(totalExpense, conv);
+      } else if (tx.type === 'transfer_to_goal') {
+        if (accountingViewMode === 'cash_outflow') {
+          totalExpense = safeAdd(totalExpense, conv);
+        } else {
+          earmarkedSavings = safeAdd(earmarkedSavings, conv);
+        }
+      }
+    });
+
+    const netBalance = safeSub(totalIncome, totalExpense);
+    const savingsRate = totalIncome > 0
+      ? safeMul(safeDiv(netBalance, totalIncome), 100)
+      : (totalExpense > 0 ? -100 : 0);
+
+    const now = new Date();
+    let elapsedDays = 1;
+    if (periodFilter === 'current_month') {
+      elapsedDays = Math.max(1, now.getDate());
+    } else if (periodFilter === 'last_month') {
+      elapsedDays = Math.max(1, new Date(now.getFullYear(), now.getMonth(), 0).getDate());
+    } else {
+      const dates = activeTxs.map(t => (t.date || '').slice(0, 10)).filter(Boolean).sort();
+      if (dates.length >= 2) {
+        const start = new Date(`${dates[0]}T00:00:00`);
+        const end = new Date(`${dates[dates.length - 1]}T00:00:00`);
+        elapsedDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+      }
+    }
+
+    const dailySpendAvg = roundForCurrency(safeDiv(totalExpense, elapsedDays), currencyCode);
+    const totalBudgets = budgetStats.filter(b => b.amount > 0).length;
+    const activeBudgetsExceeded = budgetStats.filter(b => b.amount > 0 && b.spent > b.amount).length;
+    const withinLimitCount = Math.max(0, totalBudgets - activeBudgetsExceeded);
+    const adherenceRate = totalBudgets > 0 ? Math.round((withinLimitCount / totalBudgets) * 100) : null;
+
+    return {
+      totalIncome: roundForCurrency(totalIncome, currencyCode),
+      totalExpense: roundForCurrency(totalExpense, currencyCode),
+      earmarkedSavings: roundForCurrency(earmarkedSavings, currencyCode),
+      netBalance: roundForCurrency(netBalance, currencyCode),
+      savingsRate,
+      dailySpendAvg,
+      totalBudgets,
+      withinLimitCount,
+      activeBudgetsExceeded,
+      adherenceRate
+    };
+  }, [activeTxs, budgetStats, currencyCode, periodFilter, accountingViewMode, walletCurrencyMap, exchangeRates]);
 
   // Categories exceeding 80% limit threshold
   const categoriesOver80 = useMemo(() => {
@@ -236,35 +277,76 @@ const BudgetManager: React.FC<BudgetManagerProps> = ({
         )}
       </div>
       
-      {/* Abundance & Investment Reward Score Card */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#171D24] via-[#11161C] to-[#0A0D10] p-5 sm:p-7 rounded-2xl md:rounded-3xl shadow-2xl text-white group border border-white/10">
-         <div className="absolute inset-x-0 top-0 h-32 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#D9B978]/15 via-transparent to-transparent pointer-events-none" />
-         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2.5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#D9B978]/10 rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[#D9B978] border border-[#D9B978]/20">
-                <Award size={13} />
-                <span>أداء عقلية الوفرة والنماء وعكس التقشف</span>
-              </div>
-              <h3 className="text-xl sm:text-2xl font-bold text-[#F4F1EA] leading-tight">مؤشر نقاط الوفرة الفعالة</h3>
-              <p className="text-xs text-slate-300 max-w-lg font-medium leading-relaxed">
-                ترتكز عقلية القيادة والنمو على توسيع قنوات الدخل وتوجيه التدفقات النقدية نحو الأصول المدرة للأرباح والاستثمارات وليس فقط الحد الصارم والتقشف.
-              </p>
+      {/* Real Auditable Budget Summary */}
+      <div className="bg-[#11161C] p-5 sm:p-6 rounded-2xl md:rounded-3xl border border-white/10 shadow-xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[#D9B978] text-xs font-bold">
+              <ShieldCheck size={15} />
+              <span>{isEn ? 'Budget Discipline & Net Cashflow' : 'الالتزام بالميزانيات وصافي الفائض الفعلي'}</span>
             </div>
+            <p className="text-xs text-slate-400">
+              {accountingViewMode === 'strict_accounting'
+                ? (isEn ? 'Strict Accounting: goal transfers isolated as earmarked savings' : 'فصل محاسبي دقيق: تحويلات الأهداف تُعامل كادخار مخصص خارج المصروفات')
+                : (isEn ? 'Cash Outflow Mode: goal transfers counted within expenses' : 'تدفق نقدي كلي: إدراج تحويلات الأهداف ضمن المصروفات')}
+            </p>
+          </div>
 
-            <div className="flex flex-col items-center justify-center bg-[#0A0D10]/70 backdrop-blur-xl border border-white/10 px-6 py-5 rounded-2xl min-w-[140px] text-center self-center md:self-auto shadow-inner">
-              <div className="relative flex items-center justify-center">
-                <span className="text-4xl font-extrabold text-[#D9B978]">{abundanceData.abundanceScore}</span>
-                <span className="text-[11px] text-slate-400 font-bold mr-1">/100</span>
-              </div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1.5">مستوى الكفاءة</p>
-              <span className="text-xs text-[#8EB9A7] mt-0.5 font-bold">
-                {abundanceData.abundanceScore > 80 ? 'قائد وفرة ذكي' : abundanceData.abundanceScore > 50 ? 'متوازن ومستقر' : 'مكافح نامٍ'}
-              </span>
-            </div>
-         </div>
+          <div className="flex items-baseline gap-2 bg-[#0A0D10] border border-white/10 px-4 py-3 rounded-2xl shrink-0">
+            <span className={`text-2xl sm:text-3xl font-black font-numeric ${
+              kpiData.adherenceRate === null
+                ? 'text-slate-300'
+                : kpiData.adherenceRate >= 80
+                ? 'text-[#8EB9A7]'
+                : kpiData.adherenceRate >= 50
+                ? 'text-[#D9B978]'
+                : 'text-[#C98387]'
+            }`}>
+              {kpiData.adherenceRate === null ? '—' : `${kpiData.adherenceRate}%`}
+            </span>
+            <span className="text-[11px] font-bold text-slate-400">
+              {kpiData.totalBudgets > 0
+                ? (isEn ? `${kpiData.withinLimitCount}/${kpiData.totalBudgets} within limit` : `${kpiData.withinLimitCount} من ${kpiData.totalBudgets} ضمن السقف`)
+                : (isEn ? 'No limits set' : 'لا توجد حدود')}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="bg-[#0A0D10] border border-white/5 p-3.5 rounded-2xl">
+            <p className="text-[11px] text-slate-400 font-bold mb-1">{isEn ? 'Net Cashflow' : 'صافي الفائض / العجز'}</p>
+            <p className={`text-lg font-black font-numeric ${kpiData.netBalance >= 0 ? 'text-[#8EB9A7]' : 'text-[#C98387]'}`} dir="ltr">
+              {kpiData.netBalance > 0 ? '+' : ''}{formatFinancialNumber(kpiData.netBalance)} <span className="text-xs font-normal text-slate-400">{resolvedSymbol}</span>
+            </p>
+          </div>
+
+          <div className="bg-[#0A0D10] border border-white/5 p-3.5 rounded-2xl">
+            <p className="text-[11px] text-slate-400 font-bold mb-1">{isEn ? 'Avg. Daily Spend' : 'متوسط الإنفاق اليومي'}</p>
+            <p className="text-lg font-black text-[#F4F1EA] font-numeric" dir="ltr">
+              {formatFinancialNumber(kpiData.dailySpendAvg)} <span className="text-xs font-normal text-slate-400">{resolvedSymbol}</span>
+            </p>
+          </div>
+
+          <div className="bg-[#0A0D10] border border-white/5 p-3.5 rounded-2xl">
+            <p className="text-[11px] text-slate-400 font-bold mb-1">
+              {accountingViewMode === 'strict_accounting' && kpiData.earmarkedSavings > 0
+                ? (isEn ? 'Earmarked for Goals' : 'مخصص للأهداف (خارج المصروف)')
+                : (isEn ? 'Exceeded Budgets' : 'ميزانيات متجاوزة')}
+            </p>
+            {accountingViewMode === 'strict_accounting' && kpiData.earmarkedSavings > 0 ? (
+              <p className="text-lg font-black text-[#D9B978] font-numeric" dir="ltr">
+                {formatFinancialNumber(kpiData.earmarkedSavings)} <span className="text-xs font-normal text-slate-400">{resolvedSymbol}</span>
+              </p>
+            ) : (
+              <p className={`text-lg font-black font-numeric ${kpiData.activeBudgetsExceeded > 0 ? 'text-[#C98387]' : 'text-[#8EB9A7]'}`}>
+                {kpiData.activeBudgetsExceeded} / {kpiData.totalBudgets}
+              </p>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Burn Rate and Runway Tracker widgets */}
+      {/* Burn Rate and True Savings Rate Cards */}
       <div className="grid grid-cols-2 gap-4">
         <div className="bg-[#11161C] border border-white/10 p-4 sm:p-5 rounded-2xl">
           <div className="flex items-center gap-3 mb-2">
@@ -272,27 +354,33 @@ const BudgetManager: React.FC<BudgetManagerProps> = ({
               <TriangleAlert size={18} />
             </div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider leading-none mb-1">معدل الحرق المالي</p>
-              <p className="text-xs font-bold text-[#F4F1EA]">إجمالي الصرف الجاري</p>
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider leading-none mb-1">{isEn ? 'Total Spending' : 'إجمالي المصروفات'}</p>
+              <p className="text-xs font-bold text-[#F4F1EA]">{isEn ? 'Operating Outflow' : 'الصرف التشغيلي'}</p>
             </div>
           </div>
-          <div className="text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight font-numeric">
-            {formatFinancialNumber(abundanceData.burnRate)} <span className="text-xs text-slate-400 font-normal">{currencySymbol}</span>
+          <div className="text-lg sm:text-xl font-bold text-[#F4F1EA] leading-tight font-numeric" dir="ltr">
+            {formatFinancialNumber(kpiData.totalExpense)} <span className="text-xs text-slate-400 font-normal">{resolvedSymbol}</span>
           </div>
         </div>
 
         <div className="bg-[#11161C] border border-white/10 p-4 sm:p-5 rounded-2xl">
           <div className="flex items-center gap-3 mb-2">
-            <div className="w-9 h-9 rounded-xl bg-[#8EB9A7]/15 text-[#8EB9A7] flex items-center justify-center shrink-0 border border-[#8EB9A7]/20">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+              kpiData.savingsRate >= 0
+                ? 'bg-[#8EB9A7]/15 text-[#8EB9A7] border-[#8EB9A7]/20'
+                : 'bg-[#C98387]/15 text-[#C98387] border-[#C98387]/20'
+            }`}>
               <TrendingUp size={18} />
             </div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider leading-none mb-1">معدل الوفرة والادخار</p>
-              <p className="text-xs font-bold text-[#F4F1EA]">المدخرات المحققة</p>
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider leading-none mb-1">{isEn ? 'Savings Rate' : 'معدل الادخار الفعلي'}</p>
+              <p className="text-xs font-bold text-[#F4F1EA]">
+                {kpiData.savingsRate >= 0 ? (isEn ? 'Surplus' : 'فائض مالي') : (isEn ? 'Deficit' : 'عجز مالي')}
+              </p>
             </div>
           </div>
-          <div className="text-lg sm:text-xl font-bold text-[#8EB9A7] leading-tight font-numeric">
-            +{formatFinancialNumber(Math.round(abundanceData.savingsRate))}%
+          <div className={`text-lg sm:text-xl font-bold leading-tight font-numeric ${kpiData.savingsRate >= 0 ? 'text-[#8EB9A7]' : 'text-[#C98387]'}`} dir="ltr">
+            {kpiData.savingsRate > 0 ? '+' : ''}{formatFinancialNumber(Math.round(kpiData.savingsRate))}%
           </div>
         </div>
       </div>

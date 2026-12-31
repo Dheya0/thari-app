@@ -164,15 +164,12 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <Logo size={28} showText={false} />
             <div className="flex flex-col min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-black text-lg tracking-tight text-[#F7F1E6]">
+                <span className="font-bold text-lg tracking-tight text-[#F7F1E6] whitespace-nowrap">
                   {isEn ? 'THARI' : 'ثـري'}
-                </span>
-                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full bg-[#D9B978]/15 text-[#D9B978] border border-[#D9B978]/30">
-                  PRO
                 </span>
               </div>
               <span className="text-[10px] text-slate-400 font-medium truncate">
-                {userName || (isEn ? 'Sovereign Wealth' : 'الخزينة الشخصية')}
+                {userName || (isEn ? 'Private Ledger' : 'الخزينة الشخصية')}
               </span>
             </div>
           </div>

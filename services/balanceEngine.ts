@@ -4,7 +4,7 @@
  * multi-currency ledger calculation, cross-currency spending, transfer consistency, and mathematical audits.
  */
 
-import { Transaction, Wallet, Currency, Debt } from '../types';
+import { AccountingViewMode, Transaction, Wallet, Currency, Debt } from '../types';
 import { convertCurrency, DEFAULT_EXCHANGE_RATES } from '../constants';
 import { safeAdd, safeSub, safeMul, safeDiv, roundToCurrency } from '../utils/mathPrecision';
 import { formatLocalDateOnly } from '../utils/formatters';
@@ -31,10 +31,11 @@ export interface ConsolidatedFinancialPosition {
   netWorthInBase: number;           // صافي الثروة = السيولة + المستحقات - الالتزامات
   totalIncomeInBase: number;
   totalExpenseInBase: number;
+  earmarkedSavingsInBase?: number;
   netCashFlowInBase: number;
   internalTransfersInBase: number;
   savingsRate: number;
-  growthRate: number;               // نسبة النمو المقارنة بالفترة السابقة الفعلية
+  growthRate: number | null;        // نسبة النمو المقارنة بالفترة السابقة المتعادلة زمنياً (null عند غياب فترة سابقة)
   growthComparisonText: string;     // نص توضيحي للمقارنة
   isSingleCurrency: boolean;
   activeCurrencyCode: string;
@@ -62,30 +63,37 @@ export function getActiveTransactions(transactions: Transaction[]): Transaction[
 export function calculateDateBasedGrowth(
   transactions: Transaction[],
   baseCurrencyCode: string = 'SAR',
-  exchangeRates: Record<string, number> = DEFAULT_EXCHANGE_RATES
-): { rate: number; comparisonText: string; currentNet: number; previousNet: number } {
+  exchangeRates: Record<string, number> = DEFAULT_EXCHANGE_RATES,
+  accountingViewMode: AccountingViewMode = 'strict_accounting'
+): { rate: number | null; comparisonText: string; currentNet: number; previousNet: number; hasBaseline: boolean } {
   const activeTxs = getActiveTransactions(transactions);
   if (activeTxs.length === 0) {
-    return { rate: 0, comparisonText: 'لا توجد بيانات تاريخية كافية', currentNet: 0, previousNet: 0 };
+    return { rate: null, hasBaseline: false, comparisonText: 'لا توجد بيانات تاريخية كافية', currentNet: 0, previousNet: 0 };
   }
 
   const now = new Date();
   const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const prevMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+  const prevMonthLastDay = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+  // Fair MTD vs MTD comparison: compare days 1..today of current month
+  // against days 1..min(today, prevMonthLastDay) of previous month.
+  const comparedDay = Math.min(now.getDate(), prevMonthLastDay);
+  const prevWindowEnd = new Date(now.getFullYear(), now.getMonth() - 1, comparedDay);
 
-  // Date-only string boundaries (YYYY-MM-DD). Comparing tx.date strings avoids
-  // new Date('YYYY-MM-DD') UTC-parsing rollover at extreme UTC offsets, and honors
-  // the same local-date convention used everywhere else in the app.
   const currentMonthStartStr = formatLocalDateOnly(currentMonthStart);
   const prevMonthStartStr = formatLocalDateOnly(prevMonthStart);
-  const prevMonthEndStr = formatLocalDateOnly(prevMonthEnd);
+  const prevWindowEndStr = formatLocalDateOnly(prevWindowEnd);
+  const prevFullEndStr = formatLocalDateOnly(new Date(now.getFullYear(), now.getMonth(), 0));
   const todayStr = formatLocalDateOnly(now);
 
   let currentMonthIncome = 0;
   let currentMonthExpense = 0;
   let prevMonthIncome = 0;
   let prevMonthExpense = 0;
+  let hasAnyPrevMonthActivity = false;
+
+  const isExpenseType = (t: Transaction) =>
+    t.type === 'expense' || (accountingViewMode === 'cash_outflow' && t.type === 'transfer_to_goal');
 
   activeTxs.forEach(tx => {
     if (tx.isFinancing) return;
@@ -93,47 +101,59 @@ export function calculateDateBasedGrowth(
     if (rawAmount === 0) return;
     const amount = Math.abs(rawAmount);
     const txCurr = tx.currency || baseCurrencyCode;
-    const inBase = convertCurrency(amount, txCurr, baseCurrencyCode, exchangeRates);
+    const conv = resolveHistoricalConversion(tx, tx.walletCurrency || baseCurrencyCode, exchangeRates);
+    const inBase = (txCurr !== (tx.walletCurrency || baseCurrencyCode) && !conv.isLegacy)
+      ? convertCurrency(Math.abs(conv.sourceAmountInWalletCurrency), tx.walletCurrency || baseCurrencyCode, baseCurrencyCode, exchangeRates)
+      : convertCurrency(amount, txCurr, baseCurrencyCode, exchangeRates);
     const txDateStr = (tx.date || '').slice(0, 10);
 
     if (txDateStr >= currentMonthStartStr && txDateStr <= todayStr) {
-      if (tx.type === 'income') currentMonthIncome += inBase;
-      else if (tx.type === 'expense') currentMonthExpense += inBase;
-    } else if (txDateStr >= prevMonthStartStr && txDateStr <= prevMonthEndStr) {
-      if (tx.type === 'income') prevMonthIncome += inBase;
-      else if (tx.type === 'expense') prevMonthExpense += inBase;
+      if (tx.type === 'income') currentMonthIncome = safeAdd(currentMonthIncome, inBase);
+      else if (isExpenseType(tx)) currentMonthExpense = safeAdd(currentMonthExpense, inBase);
+    } else if (txDateStr >= prevMonthStartStr && txDateStr <= prevFullEndStr) {
+      hasAnyPrevMonthActivity = true;
+      if (txDateStr <= prevWindowEndStr) {
+        if (tx.type === 'income') prevMonthIncome = safeAdd(prevMonthIncome, inBase);
+        else if (isExpenseType(tx)) prevMonthExpense = safeAdd(prevMonthExpense, inBase);
+      }
     }
   });
 
-  const currentNet = currentMonthIncome - currentMonthExpense;
-  const previousNet = prevMonthIncome - prevMonthExpense;
+  const currentNet = safeSub(currentMonthIncome, currentMonthExpense);
+  const previousNet = safeSub(prevMonthIncome, prevMonthExpense);
 
-  if (prevMonthIncome === 0 && prevMonthExpense === 0) {
-    return { 
-      rate: currentNet > 0 ? 100 : 0, 
-      comparisonText: 'أول شهر مسجل في السجل المالي',
-      currentNet, 
-      previousNet 
+  if (!hasAnyPrevMonthActivity || (prevMonthIncome === 0 && prevMonthExpense === 0)) {
+    return {
+      rate: null,
+      hasBaseline: false,
+      comparisonText: hasAnyPrevMonthActivity
+        ? `لا توجد حركة في نفس الفترة (أول ${comparedDay} يوماً) من الشهر السابق`
+        : 'لا توجد فترة سابقة للمقارنة',
+      currentNet,
+      previousNet
     };
   }
 
   if (previousNet === 0) {
-    const rate = currentNet > 0 ? 100 : currentNet < 0 ? -100 : 0;
-    return { 
-      rate, 
-      comparisonText: 'مقارنة بالشهر السابق (صافي صفر)',
-      currentNet, 
-      previousNet 
+    return {
+      rate: null,
+      hasBaseline: false,
+      comparisonText: `صافي نفس الفترة من الشهر السابق كان صفراً`,
+      currentNet,
+      previousNet
     };
   }
 
-  const diff = currentNet - previousNet;
-  const rate = Math.round((diff / Math.abs(previousNet)) * 100);
+  const diff = safeSub(currentNet, previousNet);
+  const rate = Math.round(safeMul(safeDiv(diff, Math.abs(previousNet)), 100));
   const clampedRate = Math.min(Math.max(rate, -999), 999);
 
   return {
     rate: clampedRate,
-    comparisonText: clampedRate >= 0 ? `+${clampedRate}% مقارنة بالشهر السابق` : `${clampedRate}% مقارنة بالشهر السابق`,
+    hasBaseline: true,
+    comparisonText: clampedRate >= 0
+      ? `+${clampedRate}% مقابل نفس الأيام من الشهر الماضي`
+      : `${clampedRate}% مقابل نفس الأيام من الشهر الماضي`,
     currentNet,
     previousNet
   };
@@ -183,7 +203,8 @@ export function calculateConsolidatedPosition(
   allTransactionsForBalance?: Transaction[],
   debts: Debt[] = [],
   travelMode: boolean = false,
-  showSeparateCurrencies: boolean = false
+  showSeparateCurrencies: boolean = false,
+  accountingViewMode: AccountingViewMode = 'strict_accounting'
 ): ConsolidatedFinancialPosition {
   const isTravelCurrencyMode = Boolean(travelMode || showSeparateCurrencies);
 
@@ -198,17 +219,15 @@ export function calculateConsolidatedPosition(
 
   const isSingleCurrency = Boolean(filterCurrencyCode && filterCurrencyCode !== 'ALL');
   if (isSingleCurrency && filterCurrencyCode) {
-    periodTxs = periodTxs.filter(t => t.currency === filterCurrencyCode);
+    periodTxs = periodTxs.filter(
+      t => t.currency === filterCurrencyCode || (t.type === 'transfer' && t.destinationCurrency === filterCurrencyCode)
+    );
   }
-
-  const activeWallets = filterWalletId 
-    ? (wallets || []).filter(w => w.id === filterWalletId)
-    : (wallets || []);
 
   const activeDebts = debts || [];
 
   // Core Ledger generation as Single Financial Truth using all wallets
-  const lifetimeLedger = generateCoreLedger(wallets, lifetimeTxs, activeDebts, exchangeRates, baseCurrencyCode, { skipSort: true });
+  const lifetimeLedger = generateCoreLedger(wallets, lifetimeTxs, activeDebts, exchangeRates, baseCurrencyCode, { skipSort: true, accountingViewMode });
   const ledgerSummary = calculateLedgerBalances(lifetimeLedger, wallets, activeDebts, baseCurrencyCode, exchangeRates);
 
   // Always populate complete summaries for all wallets so selectors, modals, and lists have full data
@@ -249,7 +268,7 @@ export function calculateConsolidatedPosition(
   const periodSummary = canReuseLifetimeForPeriod
     ? ledgerSummary
     : calculateLedgerBalances(
-        generateCoreLedger(wallets, periodTxs, [], exchangeRates, baseCurrencyCode, { skipSort: true }),
+        generateCoreLedger(wallets, periodTxs, [], exchangeRates, baseCurrencyCode, { skipSort: true, accountingViewMode }),
         wallets,
         [],
         baseCurrencyCode,
@@ -269,7 +288,7 @@ export function calculateConsolidatedPosition(
 
     if (tx.type === 'income') {
       incomeByCurrency[txCurr] = safeAdd(incomeByCurrency[txCurr] || 0, amount);
-    } else if (tx.type === 'expense' || tx.type === 'transfer_to_goal') {
+    } else if (tx.type === 'expense' || (accountingViewMode === 'cash_outflow' && tx.type === 'transfer_to_goal')) {
       expenseByCurrency[txCurr] = safeAdd(expenseByCurrency[txCurr] || 0, amount);
     } else if (tx.type === 'transfer') {
       transfersByCurrency[txCurr] = safeAdd(transfersByCurrency[txCurr] || 0, amount);
@@ -291,6 +310,7 @@ export function calculateConsolidatedPosition(
   let payablesInBase = 0;
   let totalIncomeInBase = periodSummary.totalIncomeInBase;
   let totalExpenseInBase = periodSummary.totalExpenseInBase;
+  const earmarkedSavingsInBase = periodSummary.earmarkedSavingsInBase;
 
   const selectedWallet = filterWalletId ? (wallets || []).find(w => w.id === filterWalletId) : null;
   const selectedWalletSummary = filterWalletId ? walletSummaries[filterWalletId] : undefined;
@@ -304,31 +324,24 @@ export function calculateConsolidatedPosition(
     receivablesInBase = 0;
     payablesInBase = 0;
 
-    // Selected wallet flows including transfers for the filtered period
-    const periodWalletSummary = periodSummary.walletBalances[filterWalletId];
-    if (periodWalletSummary) {
-      totalIncomeInBase = convertCurrency(
-        safeAdd(periodWalletSummary.inflows, periodWalletSummary.transfersIn),
-        selectedWalletCurrency,
-        baseCurrencyCode,
-        exchangeRates
-      );
-      totalExpenseInBase = convertCurrency(
-        safeAdd(periodWalletSummary.outflows, periodWalletSummary.transfersOut),
-        selectedWalletCurrency,
-        baseCurrencyCode,
-        exchangeRates
-      );
-    } else {
-      totalIncomeInBase = 0;
-      totalExpenseInBase = 0;
-    }
+    // Operating income & expense strictly from historical period ledger entries (never count internal transfers as income/expense)
+    totalIncomeInBase = periodSummary.totalIncomeInBase;
+    totalExpenseInBase = periodSummary.totalExpenseInBase;
   } else if (isSingleCurrency && filterCurrencyCode) {
     const raw = currencyBalances[filterCurrencyCode] || 0;
     availableLiquidityInBase = convertCurrency(raw, filterCurrencyCode, baseCurrencyCode, exchangeRates);
-    netWorthInBase = availableLiquidityInBase;
-    receivablesInBase = ledgerSummary.totalReceivablesInBase;
-    payablesInBase = ledgerSummary.totalLiabilitiesInBase;
+    // Isolate receivables and payables strictly to the filtered currency
+    let currencyReceivables = 0;
+    let currencyPayables = 0;
+    Object.values(ledgerSummary.debtBalances).forEach(db => {
+      if ((db.currency || baseCurrencyCode) !== filterCurrencyCode) return;
+      const val = convertCurrency(db.remainingBalance, db.currency, baseCurrencyCode, exchangeRates);
+      if (db.type === 'to_me') currencyReceivables = safeAdd(currencyReceivables, val);
+      else currencyPayables = safeAdd(currencyPayables, val);
+    });
+    receivablesInBase = currencyReceivables;
+    payablesInBase = currencyPayables;
+    netWorthInBase = safeSub(safeAdd(availableLiquidityInBase, receivablesInBase), payablesInBase);
   } else {
     availableLiquidityInBase = Object.entries(currencyBalances).reduce((sum, [code, amount]) => {
       const normalizedAmount = isTravelCurrencyMode && amount === 0 && code !== baseCurrencyCode ? 0 : amount;
@@ -340,8 +353,16 @@ export function calculateConsolidatedPosition(
   }
 
   const netCashFlowInBase = safeSub(totalIncomeInBase, totalExpenseInBase);
-  const savingsRate = totalIncomeInBase > 0 ? Math.max(0, Math.round((netCashFlowInBase / totalIncomeInBase) * 100)) : 0;
-  const growthData = calculateDateBasedGrowth(lifetimeTxs, baseCurrencyCode, exchangeRates);
+  // Strict accounting: NEVER clamp negative savings rate to 0%
+  const savingsRate = totalIncomeInBase > 0
+    ? Math.round(safeMul(safeDiv(netCashFlowInBase, totalIncomeInBase), 100))
+    : (totalExpenseInBase > 0 ? -100 : 0);
+  const growthData = calculateDateBasedGrowth(
+    filterWalletId ? lifetimeTxs.filter(t => t.walletId === filterWalletId) : lifetimeTxs,
+    baseCurrencyCode,
+    exchangeRates,
+    accountingViewMode
+  );
 
   return {
     availableLiquidityInBase,
@@ -350,6 +371,7 @@ export function calculateConsolidatedPosition(
     netWorthInBase,
     totalIncomeInBase,
     totalExpenseInBase,
+    earmarkedSavingsInBase,
     netCashFlowInBase,
     internalTransfersInBase,
     savingsRate,
@@ -1062,8 +1084,9 @@ export function diagnoseWalletBalanceDiscrepancies(
           totalTransfersOut = safeAdd(totalTransfersOut, convertedInWallet);
           rawHistoryBalance = safeSub(rawHistoryBalance, convertedInWallet);
         } else if (tx.type === 'adjustment') {
-          totalAdjustments = safeAdd(totalAdjustments, convertedInWallet);
-          rawHistoryBalance = safeAdd(rawHistoryBalance, convertedInWallet);
+          const signedAdjustment = rawAmount < 0 ? -convertedInWallet : convertedInWallet;
+          totalAdjustments = safeAdd(totalAdjustments, signedAdjustment);
+          rawHistoryBalance = safeAdd(rawHistoryBalance, signedAdjustment);
         }
       }
 
